@@ -246,6 +246,34 @@ async fn plan(
     .await
 }
 
+/// The market page: the league now (or `day` of a league, for planning),
+/// against past leagues. Needs no build.
+#[tauri::command]
+async fn market(
+    state: State<'_, AppState>,
+    league: Option<String>,
+    day: Option<usize>,
+) -> CommandResult<market::View> {
+    let cache = state.data.root().join("market");
+    blocking(move || {
+        let snapshot = match day {
+            Some(_) => None,
+            None => Some(
+                market::Live::new(market::Exchange::new(), Some(cache))
+                    .snapshot(league.as_deref())?,
+            ),
+        };
+        Ok(market::view(market::Profile::bundled(), snapshot, day))
+    })
+    .await
+}
+
+/// Leagues trading on the exchange now, most active first.
+#[tauri::command]
+async fn market_leagues() -> CommandResult<Vec<market::live::ActiveLeague>> {
+    blocking(|| Ok(market::Live::new(market::Exchange::new(), None).leagues()?)).await
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct CoachModel {
@@ -316,6 +344,7 @@ async fn ask(
     };
     let overview = overview.ok_or("Load a build first.")?;
     let conversation = Arc::clone(&state.conversation);
+    let market_cache = state.data.root().join("market");
     let stop = Arc::clone(&state.stop_answer);
     stop.store(false, Ordering::SeqCst);
     // For tests against a local server.
@@ -325,6 +354,7 @@ async fn ask(
         let bench = Bench {
             pool: &pool,
             xml: &xml,
+            market_cache: Some(&market_cache),
         };
         if slot.as_ref().is_none_or(|(l, _)| *l != load) {
             let diagnosis = match diagnosis {
@@ -494,6 +524,8 @@ fn main() {
             realistic,
             plan,
             cancel_plan,
+            market,
+            market_leagues,
             ask_status,
             save_api_key,
             remove_api_key,

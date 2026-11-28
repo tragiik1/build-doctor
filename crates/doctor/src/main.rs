@@ -8,6 +8,7 @@ mod diagnose;
 mod fixtures;
 mod gear;
 mod item;
+mod market;
 mod realistic;
 mod todo;
 
@@ -147,6 +148,32 @@ enum Command {
         /// the number of CPU cores, at most 8.
         #[arg(long)]
         jobs: Option<usize>,
+    },
+
+    /// What currency trades for now on the Currency Exchange, and what each
+    /// did from this day of past leagues on (GGG's exchange history).
+    Market {
+        /// The league (default: the most active challenge league).
+        #[arg(long)]
+        league: Option<String>,
+        /// Show the past leagues from this day on, without reading today's
+        /// market (for planning before a league starts).
+        #[arg(long)]
+        day: Option<usize>,
+    },
+
+    /// Measure the past leagues again from GGG's exchange history (about
+    /// a thousand requests; tens of minutes).
+    MarketStudy {
+        /// Where to write league_start.json (and names.json).
+        #[arg(long)]
+        out: PathBuf,
+        /// Also read currency names from poe2db.tw.
+        #[arg(long)]
+        names: bool,
+        /// Only read the names.
+        #[arg(long)]
+        names_only: bool,
     },
 
     /// The ranked to-do list: changes that improve the build most, each
@@ -307,6 +334,14 @@ fn run(cli: Cli) -> AnyResult<ExitCode> {
         data.adopt_platform_installs();
     }
     match cli.command {
+        Command::Market { league, day } => {
+            return market::run(data.root(), league.as_deref(), day, cli.json);
+        }
+        Command::MarketStudy {
+            out,
+            names,
+            names_only,
+        } => return market::study(&out, names || names_only, !names_only),
         Command::Engine(EngineCommand::Install { version, archive }) => {
             let install = match archive {
                 Some(zip) => pob::Install::from_archive(&zip, &data.pob_dir())?,
@@ -371,7 +406,7 @@ fn run(cli: Cli) -> AnyResult<ExitCode> {
         } => {
             let pool = pob::Pool::new(&installed(&data, &pob)?, jobs.unwrap_or_else(default_jobs))?;
             let xml = pob::input::read_build(&build)?;
-            return ask::run(&pool, &xml, &question, &model);
+            return ask::run(&pool, &xml, &question, &model, &data.root().join("market"));
         }
         Command::Coach { build, pob, jobs } => {
             let pool = pob::Pool::new(&installed(&data, &pob)?, jobs.unwrap_or_else(default_jobs))?;

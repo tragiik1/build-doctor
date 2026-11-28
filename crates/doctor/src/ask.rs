@@ -10,7 +10,13 @@ use assistant::{Bench, Client, Conversation, Progress};
 
 use crate::AnyResult;
 
-pub fn run(pool: &pob::Pool, xml: &str, question: &str, model: &str) -> AnyResult<ExitCode> {
+pub fn run(
+    pool: &pob::Pool,
+    xml: &str,
+    question: &str,
+    model: &str,
+    market_cache: &std::path::Path,
+) -> AnyResult<ExitCode> {
     let key = std::env::var("ANTHROPIC_API_KEY").map_err(|_| {
         "Set ANTHROPIC_API_KEY to your Anthropic API key (console.anthropic.com). Questions are billed to that account."
     })?;
@@ -21,7 +27,11 @@ pub fn run(pool: &pob::Pool, xml: &str, question: &str, model: &str) -> AnyResul
     let overview = analysis::overview(pool, xml)?;
     let diagnosis = analysis::diagnose(pool, xml)?;
     let brief = analysis::brief(&overview, &diagnosis, None);
-    let bench = Bench { pool, xml };
+    let bench = Bench {
+        pool,
+        xml,
+        market_cache: Some(market_cache),
+    };
     let context = assistant::build_context(bench, &overview, Some(&diagnosis), Some(&brief), None)?;
     let mut conversation = Conversation::new(context);
 

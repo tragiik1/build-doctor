@@ -3,6 +3,70 @@
 Running log so any session can pick up where the last stopped.
 Newest first.
 
+## 2026-11-28: Market timing (what to sell, hold and buy in a new league)
+
+**Asked:** "build whatever is genuinely useful … if it's a maybe, scrap it."
+The goal is wealth (mirrors) and getting better as a player, with 1.0 (a fresh
+economy) on 11 December.
+
+**Considered and scrapped:**
+- *Exchange flipping / arbitrage finder.* GGG's Currency Exchange history is
+  hourly and after the fact, with no order book; the apparent cross-rate
+  "gaps" were other players' misclicks (a Divine sold for one Exalted), which
+  cannot be acted on from hourly data.
+- *Session / profit tracker.* GGG's stash API is PoE1-only
+  (developer docs, Account Stashes "PoE1 only"), so profit cannot be read;
+  PoE2's log format could not be verified without the game.
+- *Price checks, loot values.* poe.ninja, FilterBlade and Exiled Exchange 2
+  already do these well.
+- *League-start build guides.* Pre-launch guides for 1.0 would be guesses.
+
+**Kept: what prices do in a fresh league, measured.** GGG publishes an
+hourly digest of every Currency Exchange trade since early access
+(`web.poecdn.com/api/currency-exchange/poe2`, public, no key). From the five
+past challenge leagues (Dawn of the Hunt, Rise of the Abyssal, Fate of the
+Vaal, Runes of Aldur, Forbidden Rites; early access left out because its
+exchange barely traded in its first days), each currency's daily
+volume-weighted price in Divine Orbs over the first 21 days:
+
+- Divine Orbs gain against basic currency for weeks in every league:
+  Exalted per Divine from day 1 to day 15 went 28 → 93, 61 → 153, 70 → 407,
+  46 → 134 and 62 → 475.
+- Common crafting currency loses most of its Divine value: from day 2 to day
+  15, Orb of Alchemy −85% (6 of 6 leagues), Greater Jeweller's Orb −88%
+  (6 of 6), Artificer's −86%, Greater Exalted −90%, most runes and common
+  essences −70 to −95%.
+- Scarce endgame items gain: Mirror of Kalandra +631% in Divines from day 2
+  to day 15 (4 of 4 leagues; Divines per Mirror on day 2 → day 21: 122 → 773,
+  162 → 2,642, 236 → 4,106, 411 → 4,268), Hinekora's Lock +725%, Omen of the
+  Hunt +756% (5 of 5).
+
+A rule is shown only when at least 4 past leagues have prices on both days,
+at least 80% of them agree on the direction and the median move is at least
+25%; otherwise the currency has no rule.
+
+**Built:** crate `market` (exchange client; prices from summed volumes, so a
+single absurd trade counts only by its size; the shipped profile; the live
+league: its start hour found by searching the history, its day, the last six
+hours' prices; cached on disk). App page "Market timing", reachable without a
+build: "League now" (today's prices, Exalted per Divine and the Mirror's
+price against past leagues on the same day, and the rules from today) and
+"League start" (any day 2 to 21, for planning; opened by itself when the
+live league is past day 21, where there are no rules and the page lists
+today's prices instead). The coach has a `market` tool. CLI: `doctor market`,
+`doctor market --day N`, `doctor market-study` (measures the profile again;
+names from poe2db.tw item pages, one metadata id each; uncut gems named after
+their base page and level).
+
+**Tests:** prices from volumes (pair order, a 1:1 misclick, conversion
+through Exalted, too little traded), patterns (agreement, too few leagues,
+clamping), the study's sampling and assembly, name parsing, challenge-league
+detection. The Rust study was checked against an independent Python analysis
+of the same history: the same five start hours and the same daily Exalted
+per Divine. Live: Forbidden Rites found on day 85 with its start hour; the
+coach's `market` tool end to end against a local API server, where the
+Mirror's live price passed the number check and a made-up one was marked.
+
 ## 2026-11-20: The "Build Doctor" folder
 
 **Asked:** why one exe rather than a folder, with a preference for a folder

@@ -30,6 +30,8 @@ const SLOT_STATS: usize = 15;
 pub struct Bench<'a> {
     pub pool: &'a Pool,
     pub xml: &'a str,
+    /// Where the market tool caches exchange history.
+    pub market_cache: Option<&'a std::path::Path>,
 }
 
 /// A tool's answer for the model.
@@ -127,6 +129,19 @@ pub fn definitions() -> Vec<Value> {
                 "additionalProperties": false
             }
         }),
+        json!({
+            "name": "market",
+            "description": "Path of Exile 2 Currency Exchange prices and timing, from GGG's public record of every exchange trade. Returns the league and which day of it it is, prices in Divine Orbs (volume-weighted over the last 6 hours of real trades; Exalted per Divine to convert), Exalted per Divine and the Mirror's price against past leagues on the same day, and for each currency what it did from this day of the five past challenge leagues on (median change in Divines, and how many leagues agree). Use it for any question about what currency or exchange items are worth, or when to sell, hold or buy them. Pass `currency` to look up items whose name contains it; leave it out for the strongest rules. Pass `day` to plan for that day of a new league instead of reading today's market. Rules exist only where past leagues agree; say so when there is none. It does not price items on the trade site.",
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "currency": {"type": "string", "description": "Part of a currency's name, any case, e.g. \"exalted\", \"omen of light\", \"rune\"."},
+                    "league": {"type": "string", "description": "League name; the most active challenge league when left out."},
+                    "day": {"type": "integer", "minimum": 1, "maximum": 21, "description": "A day of a league to plan for, without reading today's market."}
+                },
+                "additionalProperties": false
+            }
+        }),
     ];
     tools
         .into_iter()
@@ -189,6 +204,10 @@ pub fn describe(name: &str, input: &Value) -> String {
         "slot_values" => format!("Measured every stat for {}", or(text("slot"), "a slot")),
         "find_unique" => format!("Looked up {} in PoB's data", or(text("name"), "a unique")),
         "gem_info" => format!("Looked up {} in PoB's data", or(text("name"), "a gem")),
+        "market" if !text("currency").is_empty() => {
+            format!("Read the Currency Exchange for {}", text("currency"))
+        }
+        "market" => "Read the Currency Exchange".into(),
         "web_search" => format!("Searched: {}", text("query")),
         "web_fetch" => format!("Read {}", text("url")),
         other => format!("Used {other}"),
@@ -215,6 +234,7 @@ pub fn run(bench: Bench<'_>, cache: &mut SlotCache, name: &str, input: &Value) -
         "gem_info" => {
             parse(input).and_then(|i: Gem| lookup(bench, move |e| e.gem_info(&i.name, i.level)))
         }
+        "market" => parse(input).and_then(|i| market(bench, i)),
         other => Err(format!("There is no tool named {other}.")),
     };
     match result {
@@ -260,6 +280,117 @@ struct Slot {
 #[serde(deny_unknown_fields)]
 struct Name {
     name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MarketQuery {
+    #[serde(default)]
+    currency: Option<String>,
+    #[serde(default)]
+    league: Option<String>,
+    #[serde(default)]
+    day: Option<usize>,
+}
+
+/// Rules listed per direction when no currency is named.
+const MARKET_TOP: usize = 10;
+/// Currencies listed for a name search.
+const MARKET_MATCHES: usize = 15;
+
+fn market(bench: Bench<'_>, input: MarketQuery) -> Result<Value, String> {
+    let profile = ::market::Profile::bundled();
+    let snapshot = match input.day {
+        Some(_) => None,
+        None => Some(
+            ::market::Live::new(
+                ::market::Exchange::new(),
+                bench.market_cache.map(|p| p.to_path_buf()),
+            )
+            .snapshot(input.league.as_deref())
+            .map_err(|e| e.to_string())?,
+        ),
+    };
+    let view = ::market::view(profile, snapshot, input.day);
+    let ex = view.exalted_per_divine;
+    let entry = |id: &str, name: &str, now: Option<f64>| {
+        let pattern = |p: Option<::market::Pattern>| {
+            p.map(|p| {
+                json!({
+                    "fromDay": p.from_day, "toDay": p.to_day,
+                    "medianChangeInDivines": p.median,
+                    "leaguesAgreeing": p.agree, "leagues": p.leagues,
+                    "rule": p.verdict,
+                    "perLeague": p.changes.iter().map(|c| json!({"league": c.league, "change": c.change})).collect::<Vec<_>>(),
+                })
+            })
+        };
+        let day = view.pattern_day;
+        json!({
+            "name": name,
+            "nowDivines": now,
+            "nowExalted": now.zip(ex).map(|(d, e)| d * e),
+            "nextWeek": pattern(profile.pattern(id, day, day + ::market::HORIZON)),
+            "toDay21": pattern(profile.pattern(id, day, ::market::profile::DAYS)),
+        })
+    };
+    let now_of = |id: &str| {
+        view.snapshot
+            .as_ref()
+            .and_then(|s| s.prices.get(id))
+            .map(|p| p.divines)
+    };
+    let items: Vec<Value> = match input
+        .currency
+        .as_deref()
+        .map(str::trim)
+        .filter(|c| !c.is_empty())
+    {
+        Some(query) => {
+            let query = query.to_lowercase();
+            let mut ids: Vec<String> = profile.prices.keys().cloned().collect();
+            if let Some(s) = &view.snapshot {
+                ids.extend(
+                    s.prices
+                        .keys()
+                        .filter(|id| !profile.prices.contains_key(*id))
+                        .cloned(),
+                );
+            }
+            ids.into_iter()
+                .map(|id| (::market::names::name(&id).0, id))
+                .filter(|(name, _)| name.to_lowercase().contains(&query))
+                .take(MARKET_MATCHES)
+                .map(|(name, id)| entry(&id, &name, now_of(&id)))
+                .collect()
+        }
+        None => {
+            let falls = view
+                .timings
+                .iter()
+                .filter(|t| t.week.verdict == ::market::Verdict::Falls)
+                .take(MARKET_TOP);
+            let rises = view
+                .timings
+                .iter()
+                .filter(|t| t.week.verdict == ::market::Verdict::Rises)
+                .take(MARKET_TOP);
+            falls
+                .chain(rises)
+                .map(|t| entry(&t.id, &t.name, t.now.map(|p| p.divines)))
+                .collect()
+        }
+    };
+    Ok(json!({
+        "league": view.snapshot.as_ref().map(|s| &s.league),
+        "dayOfLeague": view.snapshot.as_ref().map(|s| s.day),
+        "patternsFromDay": view.pattern_day,
+        "pastLeagues": view.history,
+        "exaltedPerDivineNow": ex,
+        "gauges": view.gauges,
+        "currencies": items,
+        "note": "Prices are volume-weighted averages of real exchange trades. Changes are in Divine Orbs; a rule (falls/rises) is given only when at least 80% of at least 4 past leagues agree and the median move is at least 25%. Past leagues cover their first 21 days.",
+    }))
 }
 
 #[derive(Deserialize)]
@@ -441,7 +572,8 @@ mod tests {
                 "equip_item",
                 "slot_values",
                 "find_unique",
-                "gem_info"
+                "gem_info",
+                "market"
             ]
         );
         for tool in &tools {

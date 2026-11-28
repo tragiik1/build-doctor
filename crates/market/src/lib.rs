@@ -1,0 +1,240 @@
+//! Path of Exile 2's Currency Exchange: what currency trades for now, and
+//! what it did in the first three weeks of past leagues, both from GGG's
+//! public exchange history. Nothing here is an estimate: prices are
+//! volume-weighted averages of real trades, and a timing rule is stated only
+//! when past leagues agree.
+//!
+//! - [`exchange`]: the hourly history.
+//! - [`prices`]: prices in Divine Orbs from traded volumes.
+//! - [`profile`]: the past leagues' daily prices, shipped with the app, and
+//!   what a currency did between two days of a league.
+//! - [`live`]: the league now: which day it is and the last hours' prices.
+//! - [`study`]: measures the profile again.
+//! - [`names`]: currency names.
+
+pub mod exchange;
+pub mod live;
+pub mod names;
+pub mod prices;
+pub mod profile;
+pub mod study;
+
+use serde::Serialize;
+
+pub use exchange::Exchange;
+pub use live::{Live, Snapshot};
+pub use prices::Price;
+pub use profile::{Pattern, Profile, Verdict};
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("{0}")]
+    Network(String),
+    #[error("{0}")]
+    Data(String),
+    #[error("{0}")]
+    NoLeague(String),
+}
+
+impl From<serde_json::Error> for Error {
+    fn from(e: serde_json::Error) -> Self {
+        Error::Data(e.to_string())
+    }
+}
+
+pub type Result<T, E = Error> = std::result::Result<T, E>;
+
+/// Days ahead a timing rule looks.
+pub const HORIZON: usize = 7;
+
+/// What a currency usually does from the league's current day on.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Timing {
+    pub id: String,
+    pub name: String,
+    /// Divines per one now, when the league is running and it traded.
+    pub now: Option<Price>,
+    /// From today to `HORIZON` days later.
+    pub week: Pattern,
+    /// From today to the end of the three weeks covered, when further.
+    pub later: Option<Pattern>,
+}
+
+/// The day whose patterns apply: the league's day, or day 2 (the first full
+/// day of trading) before a league starts or on its first day.
+pub fn pattern_day(day: Option<usize>) -> usize {
+    day.unwrap_or(2).clamp(2, profile::DAYS)
+}
+
+/// Every currency with a reliable rule from `day` on, falls first (largest
+/// first), then rises (largest first).
+pub fn timings(profile: &Profile, day: usize, now: Option<&Snapshot>) -> Vec<Timing> {
+    let mut out: Vec<Timing> = profile
+        .prices
+        .keys()
+        .filter_map(|id| {
+            let week = profile.pattern(id, day, day + HORIZON)?;
+            let later = profile
+                .pattern(id, day, profile::DAYS)
+                .filter(|p| p.to_day > week.to_day);
+            let reliable = week.verdict != Verdict::Unclear
+                || later
+                    .as_ref()
+                    .is_some_and(|p| p.verdict != Verdict::Unclear);
+            reliable.then(|| Timing {
+                id: id.clone(),
+                name: names::name(id).0,
+                now: now.and_then(|s| s.prices.get(id).copied()),
+                week,
+                later,
+            })
+        })
+        .collect();
+    let key = |t: &Timing| {
+        let p = if t.week.verdict != Verdict::Unclear {
+            &t.week
+        } else {
+            t.later.as_ref().unwrap_or(&t.week)
+        };
+        (
+            p.median > 0.0,
+            if p.median > 0.0 { -p.median } else { p.median },
+        )
+    };
+    out.sort_by(|a, b| {
+        let (ka, kb) = (key(a), key(b));
+        ka.0.cmp(&kb.0).then(ka.1.total_cmp(&kb.1))
+    });
+    out
+}
+
+/// A number now against past leagues on the same day.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Gauge {
+    pub label: &'static str,
+    pub now: Option<f64>,
+    /// The day of past leagues compared.
+    pub day: usize,
+    pub past: Vec<(String, f64)>,
+}
+
+/// A currency's price now.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PriceRow {
+    pub id: String,
+    pub name: String,
+    pub divines: f64,
+    /// Divines' worth traded behind the price.
+    pub traded: f64,
+}
+
+/// Everything the market page shows.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct View {
+    /// The market now, when read.
+    pub snapshot: Option<Snapshot>,
+    /// The day the timing rules start from.
+    pub pattern_day: usize,
+    pub gauges: Vec<Gauge>,
+    pub timings: Vec<Timing>,
+    /// Every currency traded now, most traded first.
+    pub prices: Vec<PriceRow>,
+    /// Exalted Orbs per Divine now, for showing small prices.
+    pub exalted_per_divine: Option<f64>,
+    pub history: Vec<String>,
+    pub generated: String,
+}
+
+/// The market page for `snapshot`, or for `day` of a league without one.
+pub fn view(profile: &Profile, snapshot: Option<Snapshot>, day: Option<usize>) -> View {
+    let pattern_day = pattern_day(day.or(snapshot.as_ref().map(|s| s.day)));
+    let gauge_day = snapshot
+        .as_ref()
+        .map_or(pattern_day, |s| s.day.clamp(1, profile::DAYS));
+    let now = |id: &str| {
+        snapshot
+            .as_ref()
+            .and_then(|s| s.prices.get(id))
+            .map(|p| p.divines)
+    };
+    let gauges = vec![
+        Gauge {
+            label: "Exalted Orbs per Divine Orb",
+            now: now(exchange::EXALTED).map(|v| 1.0 / v),
+            day: gauge_day,
+            past: profile
+                .on_day(exchange::EXALTED, gauge_day)
+                .into_iter()
+                .map(|(l, v)| (l, 1.0 / v))
+                .collect(),
+        },
+        Gauge {
+            label: "Divine Orbs per Mirror of Kalandra",
+            now: now(exchange::MIRROR),
+            day: gauge_day,
+            past: profile.on_day(exchange::MIRROR, gauge_day),
+        },
+    ];
+    let mut prices: Vec<PriceRow> = snapshot
+        .iter()
+        .flat_map(|s| &s.prices)
+        .filter(|(id, _)| id.as_str() != exchange::DIVINE)
+        .map(|(id, p)| PriceRow {
+            id: id.clone(),
+            name: names::name(id).0,
+            divines: p.divines,
+            traded: p.traded,
+        })
+        .collect();
+    prices.sort_by(|a, b| b.traded.total_cmp(&a.traded));
+    View {
+        timings: timings(profile, pattern_day, snapshot.as_ref()),
+        prices,
+        exalted_per_divine: now(exchange::EXALTED).map(|v| 1.0 / v),
+        snapshot,
+        pattern_day,
+        gauges,
+        history: profile.leagues.iter().map(|l| l.name.clone()).collect(),
+        generated: profile.generated.clone(),
+    }
+}
+
+/// Today's date (UTC) as YYYY-MM-DD.
+pub fn today() -> String {
+    let days = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() / 86_400) as i64;
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    format!("{:04}-{m:02}-{d:02}", yoe + era * 400 + i64::from(m <= 2))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pattern_day_starts_at_the_first_full_day() {
+        assert_eq!(pattern_day(None), 2);
+        assert_eq!(pattern_day(Some(1)), 2);
+        assert_eq!(pattern_day(Some(9)), 9);
+        assert_eq!(pattern_day(Some(60)), profile::DAYS);
+    }
+
+    #[test]
+    fn today_is_a_date() {
+        let t = today();
+        assert_eq!(t.len(), 10);
+        assert!(t.starts_with("20"));
+    }
+}

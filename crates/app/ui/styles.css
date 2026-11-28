@@ -273,6 +273,19 @@ tr.kept td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
 .toolbar .spacer { flex: 1; }
 .field-label { color: var(--text-3); font-size: 12px; margin-right: -4px; }
 
+/* Market timing */
+.market-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 18px; margin-bottom: 16px; }
+.tiles.two { grid-template-columns: 1fr 1fr; }
+.market-search { margin: 4px 0 12px; }
+.market-search .input { width: 280px; }
+.market-lists { align-items: start; }
+.market-table td:first-child { text-align: left; white-space: normal; }
+.market-table th:nth-last-child(1), .market-table td:nth-last-child(1) { width: 74px; white-space: nowrap; }
+.market-table th:nth-last-child(2), .market-table td:nth-last-child(2) { width: 128px; white-space: nowrap; }
+.market-table:not(.no-now) th:nth-child(2), .market-table:not(.no-now) td:nth-child(2) { width: 92px; }
+.market-table tr { cursor: default; }
+.start-market { margin-top: 26px; border-top: 1px solid var(--border); padding-top: 16px; }
+
 /* Ask the coach */
 .ask-page { max-width: 860px; }
 .thread { display: flex; flex-direction: column; gap: 14px; margin-bottom: 16px; }

@@ -37,6 +37,13 @@ WebView2 runtime it uses. Then paste a PoB code or link:
   against PoB's results and the cited passages; any it cannot trace is
   marked. It runs on your own Anthropic API key (kept in Windows Credential
   Manager), and each answer shows what it cost.
+- **Market timing** (no build needed): what to sell, hold and buy on each
+  day of a league. From GGG's public record of every Currency Exchange
+  trade, it shows today's prices (volume-weighted over the last hours of
+  real trades) and, for each currency, what it did from this day of the
+  past challenge leagues on: the median change in Divine Orbs and how many
+  leagues agree. A rule shows only when past leagues agree. "League start"
+  plans a new league day by day.
 - **Diagnosis**: every finding, measured. Elemental resistances
   below their maximum, chaos resistance one mod at a time, hit chance below
   100%, each with the amount needed and what PoB says it changes; a
@@ -79,6 +86,10 @@ doctor check <code | file | link>     # calculate a build, compare with its save
 doctor check <...> --all              # every stat PoB produced, exactly as PoB wrote it
 doctor coach <build>                  # what to do, in order, and why
 doctor ask <build> "<question>"       # the AI coach (ANTHROPIC_API_KEY; billed to that account)
+doctor market [--league <name>]       # exchange prices now, and what each currency did from this day of past leagues
+doctor market --day 2                 # the same for day 2 of a new league, without reading today's market
+doctor market-study --out <dir> [--names]
+                                      # measure the past leagues again from GGG's exchange history
 doctor diagnose <build>               # what to fix first, each fix measured by PoB
 doctor item <build> <item.txt>        # is this item an upgrade? (- reads it from stdin)
 doctor gear <build> [--slot "Ring 1" --league Standard]
