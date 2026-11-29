@@ -3,6 +3,42 @@
 Running log so any session can pick up where the last stopped.
 Newest first.
 
+## 2026-11-29: Market timing, tested out of sample
+
+**Asked:** "what else would genuinely help me get rich" (same bar: maybe = scrap).
+
+**The test that matters.** With ~260 currencies and 4-5 leagues, some rules
+agree by chance (4 of 4 coin flips agree one time in eight). So each past
+league was left out in turn, the rules rebuilt from the others, and checked
+against the league left out (`Profile::holdout`, also a test on the shipped
+data). Week-ahead rules:
+
+- days 2-12: right 67-85% of the time, 9-23 points above the best naive guess
+  ("everything falls in Divines" or "everything rises"), every day;
+- day 13: +10 points; from day 14: +2, +4, -2: noise.
+
+Rules to day 21 from days 2-12: right 64-83% (naive 51-57%).
+
+**Changed:** rules are given from day 2 to day 12 only (`RULE_DAYS`); after
+that the page shows today's prices and says why there are no rules. The page,
+`doctor market` and the coach's `market` tool state the tested accuracy for
+the day ("rules from day 2 were right 80% of the time over the next week,
+491 rules, against 58% for the best naive guess"). This also removes rules
+the previous version showed from days 13-21.
+
+**Also:** the lists sort by how much each currency trades in a league's first
+week (new `traded` in the profile), so what players hold comes first;
+"Biggest change" sorts by the move.
+
+**Scrapped, with the evidence:**
+- *Rules past day 21.* Days 21-120 were collected (every 12 hours, all five
+  leagues). Week-ahead rules from day 30 were right 62% of the time against
+  a naive 62%: no edge. The only consistent long-run fact: Mirror of
+  Kalandra kept rising in Divines until day 85-110 in every league with data
+  (10-52x its day-2 price); other items peaked anywhere from day 9 to 119.
+- *Time-of-day pattern.* Daily swings of 2-5% exist, but at different hours
+  in different leagues.
+
 ## 2026-11-28: Market timing (what to sell, hold and buy in a new league)
 
 **Asked:** "build whatever is genuinely useful … if it's a maybe, scrap it."

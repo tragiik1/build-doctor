@@ -331,7 +331,7 @@ fn market(bench: Bench<'_>, input: MarketQuery) -> Result<Value, String> {
             "nowDivines": now,
             "nowExalted": now.zip(ex).map(|(d, e)| d * e),
             "nextWeek": pattern(profile.pattern(id, day, day + ::market::HORIZON)),
-            "toDay21": pattern(profile.pattern(id, day, ::market::profile::DAYS)),
+            "toLastDayMeasured": pattern(profile.pattern(id, day, ::market::profile::DAYS)),
         })
     };
     let now_of = |id: &str| {
@@ -387,9 +387,11 @@ fn market(bench: Bench<'_>, input: MarketQuery) -> Result<Value, String> {
         "patternsFromDay": view.pattern_day,
         "pastLeagues": view.history,
         "exaltedPerDivineNow": ex,
+        "rulesGivenUpToDay": view.rule_days,
+        "testedAccuracy": view.accuracy,
         "gauges": view.gauges,
         "currencies": items,
-        "note": "Prices are volume-weighted averages of real exchange trades. Changes are in Divine Orbs; a rule (falls/rises) is given only when at least 80% of at least 4 past leagues agree and the median move is at least 25%. Past leagues cover their first 21 days.",
+        "note": "Prices are volume-weighted averages of real exchange trades. Changes are in Divine Orbs; a rule (falls/rises) is given only when at least 80% of at least 4 past leagues agree and the median move is at least 25%. Rules are given only from day 2 to day 12: tested by leaving each past league out, they were right 67-85% of the time over the next week (testedAccuracy has the figure for this day); later ones were barely better than a guess, so there are none.",
     }))
 }
 

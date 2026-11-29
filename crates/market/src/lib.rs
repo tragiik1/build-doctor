@@ -1,5 +1,5 @@
 //! Path of Exile 2's Currency Exchange: what currency trades for now, and
-//! what it did in the first three weeks of past leagues, both from GGG's
+//! what it did in the first 60 days of past leagues, both from GGG's
 //! public exchange history. Nothing here is an estimate: prices are
 //! volume-weighted averages of real trades, and a timing rule is stated only
 //! when past leagues agree.
@@ -55,9 +55,11 @@ pub struct Timing {
     pub name: String,
     /// Divines per one now, when the league is running and it traded.
     pub now: Option<Price>,
+    /// Divines' worth traded in a past league's first week (median).
+    pub traded_first_week: f64,
     /// From today to `HORIZON` days later.
     pub week: Pattern,
-    /// From today to the end of the three weeks covered, when further.
+    /// From today to the last day measured, when further.
     pub later: Option<Pattern>,
 }
 
@@ -68,8 +70,11 @@ pub fn pattern_day(day: Option<usize>) -> usize {
 }
 
 /// Every currency with a reliable rule from `day` on, falls first (largest
-/// first), then rises (largest first).
+/// first), then rises (largest first). None after [`profile::RULE_DAYS`].
 pub fn timings(profile: &Profile, day: usize, now: Option<&Snapshot>) -> Vec<Timing> {
+    if day > profile::RULE_DAYS {
+        return Vec::new();
+    }
     let mut out: Vec<Timing> = profile
         .prices
         .keys()
@@ -86,6 +91,7 @@ pub fn timings(profile: &Profile, day: usize, now: Option<&Snapshot>) -> Vec<Tim
                 id: id.clone(),
                 name: names::name(id).0,
                 now: now.and_then(|s| s.prices.get(id).copied()),
+                traded_first_week: profile.traded.get(id).copied().unwrap_or(0.0),
                 week,
                 later,
             })
@@ -146,6 +152,13 @@ pub struct View {
     /// Exalted Orbs per Divine now, for showing small prices.
     pub exalted_per_divine: Option<f64>,
     pub history: Vec<String>,
+    /// Days of past leagues measured.
+    pub history_days: usize,
+    /// The last day rules are given from.
+    pub rule_days: usize,
+    /// How the rules from `pattern_day` did against past leagues they were
+    /// not built from, when there are rules.
+    pub accuracy: Option<profile::Accuracy>,
     pub generated: String,
 }
 
@@ -199,6 +212,16 @@ pub fn view(profile: &Profile, snapshot: Option<Snapshot>, day: Option<usize>) -
         pattern_day,
         gauges,
         history: profile.leagues.iter().map(|l| l.name.clone()).collect(),
+        history_days: profile::DAYS,
+        rule_days: profile::RULE_DAYS,
+        accuracy: (pattern_day <= profile::RULE_DAYS)
+            .then(|| {
+                profile
+                    .holdout(HORIZON)
+                    .into_iter()
+                    .find(|a| a.day == pattern_day)
+            })
+            .flatten(),
         generated: profile.generated.clone(),
     }
 }

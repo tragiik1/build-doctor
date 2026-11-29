@@ -37,6 +37,7 @@ const state = {
     loading: false,
     error: null,
     filter: "",
+    sort: "traded",      // "traded" (what players hold first) | "change"
     all: false,          // show every rule, not the first 30 per side
   },
   ask: {
@@ -282,7 +283,7 @@ async function loadMarket() {
       m.data = await invoke("market", { day: m.day });
     } else {
       const data = await invoke("market", { league: m.league || null });
-      if (m.mode === null && data.snapshot && data.snapshot.day > 21) {
+      if (m.mode === null && data.snapshot && data.snapshot.day > data.ruleDays) {
         m.mode = "start";
         m.now = data;
         m.data = await invoke("market", { day: m.day });
@@ -787,6 +788,7 @@ function renderMarket() {
   const v = m.data;
   const snap = v.snapshot;
   const live = !!snap;
+  const pastHistory = m.mode === "now" && !!snap && snap.day > v.ruleDays;
   const controls = m.mode === "now"
     ? `<div class="market-controls">
         <label class="field"><span class="label field-label">League</span>
@@ -800,12 +802,15 @@ function renderMarket() {
     : `<div class="market-controls">
         <label class="field"><span class="label field-label">Day of the league</span>
           <select id="market-day" class="input" ${m.loading ? "disabled" : ""}>
-            ${Array.from({ length: 20 }, (_, i) => i + 2).map((d) => `<option value="${d}" ${d === m.day ? "selected" : ""}>Day ${d}</option>`).join("")}
+            ${Array.from({ length: v.ruleDays - 1 }, (_, i) => i + 2).map((d) => `<option value="${d}" ${d === m.day ? "selected" : ""}>Day ${d}</option>`).join("")}
           </select></label>
-        <span class="muted">Day 2 is the first full day of trading. Plan for 1.0 from here.</span>
+        <span class="muted">Day 2 is the first full day of trading. Rules are given up to day ${v.ruleDays}, where they were tested to hold.</span>
       </div>`;
-  const late = m.mode === "now" && snap && snap.day > 21
-    ? `<div class="verdict"><strong>Past the history</strong><span class="muted">${esc(snap.league)} is on day ${snap.day}. Past leagues are measured for their first 21 days, so there are no timing rules this late; below are today's prices. For a new league, use League start.</span></div>`
+  const late = pastHistory
+    ? `<div class="verdict"><strong>No rules this late</strong><span class="muted">${esc(snap.league)} is on day ${snap.day}. Rules are given up to day ${v.ruleDays}: tested on past leagues left out of the data, later ones were barely better than a guess. Below are today's prices. For a new league, use League start.</span></div>`
+    : "";
+  const tested = v.accuracy && !pastHistory
+    ? `<p class="tested">Tested: on each past league left out of the data in turn, the rules from day ${v.accuracy.day} were right <strong>${Math.round(v.accuracy.right * 100)}%</strong> of the time over the following week (${v.accuracy.rules} rules), against ${Math.round(v.accuracy.naive * 100)}% for the best naive guess.</p>`
     : "";
   const whole = (x) => Math.round(x).toLocaleString("en-US");
   const gauges = `<div class="tiles two">${v.gauges.map((g) => {
@@ -822,7 +827,10 @@ function renderMarket() {
   const filter = m.filter.trim().toLowerCase();
   const rows = (verdict) => v.timings
     .filter((t) => marketRule(t).verdict === verdict)
-    .filter((t) => !filter || t.name.toLowerCase().includes(filter));
+    .filter((t) => !filter || t.name.toLowerCase().includes(filter))
+    .sort((a, b) => m.sort === "traded"
+      ? b.tradedFirstWeek - a.tradedFirstWeek
+      : Math.abs(marketRule(b).median) - Math.abs(marketRule(a).median));
   const list = (verdict, title, hint) => {
     const all = rows(verdict);
     const shown = m.all || filter ? all : all.slice(0, MARKET_ROWS);
@@ -844,14 +852,19 @@ function renderMarket() {
       ${!m.all && !filter && all.length > MARKET_ROWS ? `<button class="link" data-action="market-all" style="margin-top:10px">Show all ${all.length}</button>` : ""}
       </div></div>`;
   };
-  const search = `<div class="market-search"><input id="market-filter" class="input" type="search" placeholder="Find a currency" value="${esc(m.filter)}" spellcheck="false"></div>`;
-  const pastHistory = m.mode === "now" && snap && snap.day > 21;
+  const search = `<div class="market-search">
+    <input id="market-filter" class="input" type="search" placeholder="Find a currency" value="${esc(m.filter)}" spellcheck="false">
+    ${pastHistory ? "" : `<div class="seg">
+      <button class="${m.sort === "traded" ? "on" : ""}" data-market-sort="traded" title="Currencies traded most in a league's first week first: the ones you are likely to hold">Most traded</button>
+      <button class="${m.sort === "change" ? "on" : ""}" data-market-sort="change">Biggest change</button>
+    </div>`}
+  </div>`;
   const lists = pastHistory ? renderPrices(v, filter) : `<div class="grid cols-2 market-lists">
     ${list("falls", "Sell early: usually loses value", "change in Divines")}
     ${list("rises", "Hold, or buy early: usually gains value", "change in Divines")}
   </div>`;
   const note = `<p class="note">Changes are in Divine Orbs: the median over ${esc(v.history.join(", "))} (measured ${esc(v.generated)}), from day ${v.patternDay}. Divines themselves gain against Exalted and Chaos Orbs early in a league, so most currencies fall in Divines. Hover a row for each league's change. Past leagues are evidence, not a promise: 1.0 is a new economy.</p>`;
-  return head + controls + late + (m.loading ? `<div class="track indeterminate" style="margin-bottom:14px"><i></i></div>` : "") + gauges + search + lists + (pastHistory ? "" : note);
+  return head + controls + late + tested + (m.loading ? `<div class="track indeterminate" style="margin-bottom:14px"><i></i></div>` : "") + gauges + search + lists + (pastHistory ? "" : note);
 }
 
 // The AI coach: questions about the build, answered by Claude working
@@ -1477,7 +1490,7 @@ function delta(label, change) {
 // ---------------------------------------------------------------- events
 
 document.addEventListener("click", async (event) => {
-  const target = event.target.closest("[data-action],[data-view],[data-goal],[data-steps],[data-loss],[data-slot],[data-trade-goal],[data-open],[data-ask],[data-market-mode]");
+  const target = event.target.closest("[data-action],[data-view],[data-goal],[data-steps],[data-loss],[data-slot],[data-trade-goal],[data-open],[data-ask],[data-market-mode],[data-market-sort]");
   if (!target || target.getAttribute("aria-disabled") === "true") return;
   if (target.dataset.view) {
     state.view = target.dataset.view;
@@ -1495,6 +1508,7 @@ document.addEventListener("click", async (event) => {
   }
   if (target.dataset.ask) { askQuestion(target.dataset.ask); return; }
   if (target.dataset.marketMode) { setMarketMode(target.dataset.marketMode); return; }
+  if (target.dataset.marketSort) { state.market.sort = target.dataset.marketSort; render(); return; }
   if (target.dataset.goal) { state.goal = target.dataset.goal; render(); return; }
   if (target.dataset.slot) { measureSlot(target.dataset.slot); return; }
   if (target.dataset.open) {

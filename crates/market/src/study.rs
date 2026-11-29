@@ -1,14 +1,14 @@
 //! Measures the league-start profile from GGG's exchange history: finds each
-//! past challenge league's first traded hour, reads its first three weeks
-//! (every hour for three days, then every four hours) and keeps each
-//! currency's volume-weighted daily price in Divines. About 200 downloads
-//! per league; leagues are read side by side.
+//! past challenge league's first traded hour, reads its first 21 days (see
+//! [`sample_hours`]) and keeps each currency's volume-weighted daily price
+//! in Divines. About 180 downloads per league; leagues are read side by
+//! side.
 
 use std::collections::BTreeMap;
 
 use crate::exchange::{Digest, Exchange, FIRST_HOUR, last_complete_hour};
 use crate::live::is_challenge;
-use crate::prices::Volumes;
+use crate::prices::{Price, Volumes};
 use crate::profile::{DAYS, PastLeague, Profile};
 use crate::{Error, Result};
 
@@ -19,6 +19,9 @@ const WEEK: u64 = 7 * DAY;
 /// sample hour (event and private leagues stay below).
 const MIN_MARKETS: usize = 300;
 
+/// Days whose trades measure how common a currency is.
+const FIRST_WEEK: usize = 7;
+
 /// One digest, after a pause: the study makes about a thousand requests.
 fn fetch(exchange: &Exchange, hour: u64) -> Result<Digest> {
     std::thread::sleep(std::time::Duration::from_secs(1));
@@ -26,12 +29,12 @@ fn fetch(exchange: &Exchange, hour: u64) -> Result<Digest> {
 }
 
 /// Hours after the start to read: every hour for three days, then every
-/// four hours.
+/// four hours: prices move fastest early.
 pub fn sample_hours() -> Vec<u64> {
     (0..72).chain((72..DAYS as u64 * 24).step_by(4)).collect()
 }
 
-/// Past challenge leagues with at least three weeks of history, with the
+/// Past challenge leagues with the whole measured span of history, with the
 /// week before each first appeared and the week it did.
 fn find_leagues(
     exchange: &Exchange,
@@ -89,12 +92,12 @@ fn first_hour(exchange: &Exchange, league: &str, absent: u64, present: u64) -> R
     Ok(hi * HOUR)
 }
 
-/// Daily prices in Divines for one league's first three weeks.
+/// Daily prices in Divines for one league's measured days.
 fn league_days(
     exchange: &Exchange,
     league: &str,
     start: u64,
-) -> Result<Vec<BTreeMap<String, f64>>> {
+) -> Result<Vec<BTreeMap<String, Price>>> {
     let mut days = vec![Volumes::default(); DAYS];
     for offset in sample_hours() {
         let digest = fetch(exchange, start + offset * HOUR)?;
@@ -102,17 +105,12 @@ fn league_days(
     }
     Ok(days
         .iter()
-        .map(|v| {
-            v.prices()
-                .into_iter()
-                .map(|(id, p)| (id, p.divines))
-                .collect()
-        })
+        .map(|v| v.prices().into_iter().collect())
         .collect())
 }
 
 /// One league's start and daily prices.
-type Measured = (PastLeague, Vec<BTreeMap<String, f64>>);
+type Measured = (PastLeague, Vec<BTreeMap<String, Price>>);
 
 /// Measures the profile. `progress` gets a line per step.
 pub fn run(exchange: &Exchange, progress: &(dyn Fn(String) + Sync)) -> Result<Profile> {
@@ -128,7 +126,7 @@ pub fn run(exchange: &Exchange, progress: &(dyn Fn(String) + Sync)) -> Result<Pr
                 scope.spawn(move || {
                     let start = first_hour(&exchange, name, *absent, *present)?;
                     progress(format!(
-                        "{name}: first trades at {start}; reading three weeks"
+                        "{name}: first trades at {start}; reading {DAYS} days"
                     ));
                     let days = league_days(&exchange, name, start)?;
                     progress(format!("{name}: done"));
@@ -162,18 +160,19 @@ pub fn run(exchange: &Exchange, progress: &(dyn Fn(String) + Sync)) -> Result<Pr
 
 /// The profile from each league's daily prices: currencies priced on at
 /// least three days in at least three leagues, to four significant digits.
-pub fn assemble(leagues: Vec<PastLeague>, per_league: &[Vec<BTreeMap<String, f64>>]) -> Profile {
+pub fn assemble(leagues: Vec<PastLeague>, per_league: &[Vec<BTreeMap<String, Price>>]) -> Profile {
     let ids: std::collections::BTreeSet<&String> = per_league
         .iter()
         .flat_map(|days| days.iter().flat_map(|d| d.keys()))
         .collect();
     let mut prices = BTreeMap::new();
+    let mut traded = BTreeMap::new();
     for id in ids {
         let rows: Vec<Vec<Option<f64>>> = per_league
             .iter()
             .map(|days| {
                 days.iter()
-                    .map(|d| d.get(id).copied().map(significant))
+                    .map(|d| d.get(id).map(|p| significant(p.divines)))
                     .collect()
             })
             .collect();
@@ -183,6 +182,18 @@ pub fn assemble(leagues: Vec<PastLeague>, per_league: &[Vec<BTreeMap<String, f64
             .count();
         if covered >= 3 {
             prices.insert(id.clone(), rows);
+            let weeks: Vec<f64> = per_league
+                .iter()
+                .map(|days| {
+                    days.iter()
+                        .take(FIRST_WEEK)
+                        .filter_map(|d| d.get(id))
+                        .map(|p| p.traded)
+                        .filter(|t| t.is_finite())
+                        .sum()
+                })
+                .collect();
+            traded.insert(id.clone(), significant(crate::profile::median(weeks)));
         }
     }
     Profile {
@@ -193,6 +204,7 @@ pub fn assemble(leagues: Vec<PastLeague>, per_league: &[Vec<BTreeMap<String, f64
         generated: crate::today(),
         leagues,
         prices,
+        traded,
     }
 }
 
@@ -220,15 +232,17 @@ mod tests {
 
     #[test]
     fn keeps_currencies_seen_in_three_leagues() {
-        let day = |pairs: &[(&str, f64)]| -> BTreeMap<String, f64> {
-            pairs.iter().map(|(k, v)| (k.to_string(), *v)).collect()
+        let price = |divines: f64| Price {
+            divines,
+            traded: 10.0,
         };
-        let league = |with_rare: bool| -> Vec<BTreeMap<String, f64>> {
+        let league = |with_rare: bool| -> Vec<BTreeMap<String, Price>> {
             (0..DAYS)
                 .map(|d| {
-                    let mut m = day(&[("common", 0.123_456 + d as f64)]);
+                    let mut m =
+                        BTreeMap::from([("common".to_owned(), price(0.123_456 + d as f64))]);
                     if with_rare {
-                        m.insert("rare".into(), 1.0);
+                        m.insert("rare".into(), price(1.0));
                     }
                     m
                 })
@@ -247,6 +261,9 @@ mod tests {
         assert!(!profile.prices.contains_key("rare"));
         assert_eq!(profile.prices["common"][0][0], Some(0.1235));
         assert_eq!(profile.prices["common"][2][20], Some(20.12));
+        // Seven days of 10 Divines traded, in every league.
+        assert_eq!(profile.traded["common"], 70.0);
+        assert!(!profile.traded.contains_key("rare"));
     }
 
     #[test]

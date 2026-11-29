@@ -276,7 +276,9 @@ tr.kept td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
 /* Market timing */
 .market-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 18px; margin-bottom: 16px; }
 .tiles.two { grid-template-columns: 1fr 1fr; }
-.market-search { margin: 4px 0 12px; }
+.tested { margin: -4px 0 16px; color: var(--text-2); font-size: 12.5px; }
+.tested strong { color: var(--text); }
+.market-search { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin: 4px 0 12px; }
 .market-search .input { width: 280px; }
 .market-lists { align-items: start; }
 .market-table td:first-child { text-align: left; white-space: normal; }

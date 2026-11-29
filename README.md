@@ -42,8 +42,11 @@ WebView2 runtime it uses. Then paste a PoB code or link:
   trade, it shows today's prices (volume-weighted over the last hours of
   real trades) and, for each currency, what it did from this day of the
   past challenge leagues on: the median change in Divine Orbs and how many
-  leagues agree. A rule shows only when past leagues agree. "League start"
-  plans a new league day by day.
+  leagues agree. A rule shows only when past leagues agree, and only from
+  day 2 to day 12, where the rules were tested to hold: leaving each past
+  league out in turn, they were right 67-85% of the time against a league
+  they were not built from. The page states the tested figure for the day.
+  "League start" plans a new league day by day.
 - **Diagnosis**: every finding, measured. Elemental resistances
   below their maximum, chaos resistance one mod at a time, hit chance below
   100%, each with the amount needed and what PoB says it changes; a

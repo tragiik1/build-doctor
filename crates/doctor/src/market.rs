@@ -52,12 +52,20 @@ pub fn run(
     if view
         .snapshot
         .as_ref()
-        .is_some_and(|s| s.day > market::profile::DAYS)
+        .is_some_and(|s| s.day > view.rule_days)
     {
         println!(
-            "Past leagues are measured for their first {} days, so the rules below are from day {}.",
-            market::profile::DAYS,
-            view.pattern_day
+            "No rules this late: rules are given up to day {}; tested on past leagues left out of the data, later ones were barely better than a guess.",
+            view.rule_days
+        );
+    }
+    if let Some(a) = &view.accuracy {
+        println!(
+            "Tested: on each past league left out in turn, the rules from day {} were right {:.0}% of the time over the next week ({} rules), against {:.0}% for the best naive guess.",
+            a.day,
+            a.right * 100.0,
+            a.rules,
+            a.naive * 100.0
         );
     }
     println!(
@@ -72,11 +80,13 @@ pub fn run(
             "Usually gains value from here: hold, or buy early",
         ),
     ] {
-        let list: Vec<&Timing> = view
+        // Most traded first: the currencies a player is likely to hold.
+        let mut list: Vec<&Timing> = view
             .timings
             .iter()
             .filter(|t| rule(t).verdict == verdict)
             .collect();
+        list.sort_by(|a, b| b.traded_first_week.total_cmp(&a.traded_first_week));
         if list.is_empty() {
             continue;
         }
@@ -111,7 +121,7 @@ pub fn run(
 }
 
 /// The pattern a timing is listed by: the week ahead when it is reliable,
-/// otherwise the rest of the three weeks.
+/// otherwise the rest of the days measured.
 fn rule(t: &Timing) -> &market::Pattern {
     if t.week.verdict != Verdict::Unclear {
         &t.week
