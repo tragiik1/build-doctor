@@ -57,7 +57,10 @@ everything on a level 94 Shaman without a build of your own. For each build:
   resistances and the next three steps. Run the game in Windowed
   Fullscreen. The overlay never touches the game: it sends no keys, reads
   no memory, takes no clicks or focus, and reads only item text you copy.
-  It can be switched off on its page.
+  It can be switched off on its page. Ctrl+Shift+F copies a vendor and
+  stash search for what your build needs (its missing resistances, the
+  skill levels worth most), to paste with Ctrl+V into the game's search; the
+  same string is on Your build.
 - **Market timing** (no build needed): what to sell, hold and buy on each
   day of a league. From GGG's public record of every Currency Exchange
   trade, it shows today's prices (volume-weighted over the last hours of

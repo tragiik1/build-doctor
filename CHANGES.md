@@ -3,6 +3,44 @@
 Running log so any session can pick up where the last stopped.
 Newest first.
 
+## 2026-11-29: Build-aware vendor and stash search
+
+**Asked:** what is worth taking from a paid PoE2 multi-tool shown on
+YouTube; only high-quality ideas; nothing that looks vibe-coded.
+
+The video ("This Changes Everything... - Best Path of Exile 2 Multi-Tool")
+could not be opened from this session (YouTube, the tool's site and its
+Patreon are blocked here); search results identify it as PoE2 MultiTool
+(30+ tools: price checker, item, stash and regex overlays, poe.ninja
+heatmaps, regex builders for vendors, waystones, tablets and relics,
+campaign helpers, trade favourites, a crafting simulator, a selection
+wheel; $3 to $9 a month for the paid tiers). Most of it exists free
+elsewhere (price checking: Exiled Exchange 2) or is not what this app is
+for. One idea is worth taking and making better: search strings for the
+game's own search box. Theirs are generic; this one is built from what PoB
+measured the build needs.
+
+- **The search:** the resistances the diagnosis found below their maximum
+  and the skill-level mod worth most to the build, as one regex of at most
+  50 characters (what the vendor box takes; sources disagree on 50 or 250).
+  E.g. `"chaos res|all projectile sk"`; the minion build gets
+  `"(cold|ning) (res|and)|ental res|all minion sk"`. What does not fit is
+  left out, least important first.
+- **Each pattern was chosen against every mod line in PoB's item data**
+  (3,283 lines): it catches every way the game writes the stat, dual
+  resistances included ("+15% to Fire and Cold Resistances"); the unusual
+  lines that also match (conditional or minion resistance on uniques and
+  jewels, "Penetrates", "Maximum ... Resistance") are named in the code.
+  Tests run the string as a regex over real lines: right ones in, wrong
+  ones out, 50 characters at most.
+- **Where:** Your build shows it with a Copy button; in game Ctrl+Shift+F
+  puts it on the clipboard (through one clipboard handle kept for the app's
+  life) and the overlay confirms what it highlights. The player pastes;
+  nothing is typed into the game.
+- UI checked for the usual generated look: no emoji or decorative symbols,
+  no gradient text; the remaining gradients are functional (loading
+  shimmer, condition bars, the item-art frame), shadows only on focus.
+
 ## 2026-11-29: In-game overlay
 
 **Asked:** use the app as an overlay in game; only the most useful things;

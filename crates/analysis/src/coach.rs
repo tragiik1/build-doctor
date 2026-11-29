@@ -40,6 +40,8 @@ pub struct Brief {
     pub damage: Vec<Point>,
     /// How the build stays alive.
     pub defence: Vec<Point>,
+    /// A stash and vendor search for what the build needs.
+    pub search: Option<crate::Search>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -159,6 +161,10 @@ pub fn brief(overview: &Overview, diagnosis: &Diagnosis, realistic: Option<&Real
         verdict: verdict(overview, &stats, realistic, steps.first()),
         damage: damage_points(overview, &stats, diagnosis, realistic),
         defence: defence_points(&stats),
+        search: crate::search(
+            diagnosis,
+            best_level(&diagnosis.levels).map(|l| l.line.as_str()),
+        ),
         steps,
     }
 }

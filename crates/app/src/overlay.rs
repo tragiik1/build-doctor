@@ -14,6 +14,8 @@ use crate::AppState;
 pub const LABEL: &str = "overlay";
 /// Shows or hides the build card (and dismisses an item card).
 pub const HOTKEY: &str = "CommandOrControl+Shift+D";
+/// Puts the build's stash and vendor search on the clipboard, to paste.
+pub const SEARCH_HOTKEY: &str = "CommandOrControl+Shift+F";
 
 /// The overlay's size, in logical pixels, and its gap from the screen's
 /// right edge and top (below the game's minimap).
@@ -128,6 +130,57 @@ pub fn on_copied(app: &AppHandle, text: String) {
             error: err.to_string(),
         }),
     }
+}
+
+/// What the overlay is told when the search hotkey is pressed.
+#[derive(Clone, Serialize)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum SearchEvent {
+    Copied { search: analysis::Search },
+    Failed { error: String },
+}
+
+/// Writes `text` to the clipboard through one handle kept for the app's
+/// lifetime: on Linux a clipboard's text lasts only as long as the program
+/// that set it holds it.
+fn write_clipboard(text: &str) -> Result<(), arboard::Error> {
+    static CLIPBOARD: std::sync::OnceLock<std::sync::Mutex<Option<arboard::Clipboard>>> =
+        std::sync::OnceLock::new();
+    let mut slot = CLIPBOARD
+        .get_or_init(|| std::sync::Mutex::new(None))
+        .lock()
+        .map_err(|_| arboard::Error::ClipboardOccupied)?;
+    if slot.is_none() {
+        *slot = Some(arboard::Clipboard::new()?);
+    }
+    slot.as_mut().expect("set above").set_text(text.to_owned())
+}
+
+/// Puts the open build's search on the clipboard for the player to paste
+/// into a vendor or stash search, and tells the overlay. Nothing is typed
+/// into the game.
+pub fn copy_search(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let found = state.results.lock().ok().and_then(|r| {
+        let overview = r.overview.as_ref()?;
+        let diagnosis = r.diagnosis.as_ref()?;
+        Some(analysis::brief(overview, diagnosis, r.realistic.as_ref()).search)
+    });
+    let event = match found {
+        None => SearchEvent::Failed {
+            error: "Open a build in Build Doctor and let its plan finish first.".into(),
+        },
+        Some(None) => SearchEvent::Failed {
+            error: "Your build needs none of the stats a search can find.".into(),
+        },
+        Some(Some(search)) => match write_clipboard(&search.text) {
+            Ok(()) => SearchEvent::Copied { search },
+            Err(err) => SearchEvent::Failed {
+                error: format!("The clipboard could not be written: {err}"),
+            },
+        },
+    };
+    let _ = app.emit_to(LABEL, "overlay-search", event);
 }
 
 /// Watches the clipboard on a thread of its own for as long as the app runs.

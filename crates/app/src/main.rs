@@ -779,10 +779,18 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_shortcut(overlay::HOTKEY)
-                .expect("the overlay hotkey is valid")
-                .with_handler(|app, _, event| {
-                    if event.state() == tauri_plugin_global_shortcut::ShortcutState::Pressed {
+                .with_shortcuts([overlay::HOTKEY, overlay::SEARCH_HOTKEY])
+                .expect("the overlay hotkeys are valid")
+                .with_handler(|app, shortcut, event| {
+                    use tauri_plugin_global_shortcut::{Shortcut, ShortcutState};
+                    if event.state() != ShortcutState::Pressed {
+                        return;
+                    }
+                    let search = overlay::SEARCH_HOTKEY.parse::<Shortcut>().ok();
+                    if search.is_some_and(|s| s.id() == shortcut.id()) {
+                        let app = app.clone();
+                        std::thread::spawn(move || overlay::copy_search(&app));
+                    } else {
                         let _ = app.emit_to(overlay::LABEL, "overlay-toggle", ());
                     }
                 })

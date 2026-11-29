@@ -1013,7 +1013,15 @@ function renderBrief() {
   const how = `<div class="section-head"><h2>How your build works</h2></div>
     <div class="grid cols-2">${points("Damage", r.damage)}${points("Defence", r.defence)}</div>`;
   const terms = `<details class="terms"><summary>What the terms mean</summary><dl>${TERMS.map(([t, d]) => `<dt>${t}</dt><dd>${esc(d)}</dd>`).join("")}</dl></details>`;
-  return head + changed + verdict + steps + how + terms;
+  const search = r.search ? `<div class="panel search-panel">
+      <div class="search-body">
+        <div class="search-label">Vendor and stash search</div>
+        <code class="search-code selectable">${esc(r.search.text)}</code>
+        <div class="faint search-finds">Highlights ${esc(r.search.finds.join(", "))}. Paste it into the game's search (Ctrl+F); in game, Ctrl+Shift+F copies it too.</div>
+      </div>
+      <button class="btn small" data-action="copy-search">${state.searchCopied ? "Copied" : "Copy"}</button>
+    </div>` : "";
+  return head + changed + verdict + steps + search + how + terms;
 }
 
 // After a reload: every shown number that changed since the version before.
@@ -1071,6 +1079,9 @@ function renderOverlay() {
       <div class="overlay-row">
         <div><strong>Build card</strong><div class="muted">Ctrl+Shift+D shows or hides your build's key numbers, resistances and next steps. Pressed while an item verdict shows, it dismisses that first.</div></div>
         <button class="btn small" data-action="overlay-preview">Show it now</button>
+      </div>
+      <div class="overlay-row">
+        <div><strong>Vendor and stash search</strong><div class="muted">Ctrl+Shift+F copies a search for what your build needs (its missing resistances, the skill levels worth most). Paste it with Ctrl+V into a vendor or stash search to highlight those items.</div></div>
       </div>
     </div>
     <div class="section-head"><h2>Setting it up</h2></div>
@@ -1863,6 +1874,12 @@ document.addEventListener("click", async (event) => {
     case "reload": return openPob(state.source.path);
     case "home-all": state.homeAll = true; render(); return;
     case "hide-changes": state.changes = null; render(); return;
+    case "copy-search":
+      await navigator.clipboard.writeText(state.brief.result.search.text);
+      state.searchCopied = true;
+      render();
+      setTimeout(() => { state.searchCopied = false; render(); }, 2000);
+      return;
     case "overlay-switch": setOverlayOn(!state.overlayOn); return;
     case "overlay-preview": window.__TAURI__.event.emitTo("overlay", "overlay-toggle"); return;
     case "example": return loadExample();

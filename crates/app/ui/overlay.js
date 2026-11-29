@@ -18,6 +18,8 @@ const state = {
   showBuild: false,
   build: null,      // the overlay_build command's answer
   icons: {},        // art by item or base name: data URL, or null for none
+  search: null,     // the search hotkey's result: { status: "copied" | "failed", ... }
+  searchSeq: 0,
 };
 
 // ---------------------------------------------------------------- data
@@ -135,9 +137,23 @@ function buildCard() {
   </div>`;
 }
 
+// After the search hotkey: what was copied and how to use it.
+function searchCard() {
+  const s = state.search;
+  if (!s) return "";
+  const body = s.status === "copied"
+    ? `<div class="search-text">${esc(s.search.text)}</div>
+       <div class="note">Highlights ${esc(s.search.finds.join(", "))}. Press Ctrl+V in a vendor or stash search.</div>`
+    : `<div class="note">${esc(s.error)}</div>`;
+  return `<div class="card" data-key="search-${state.searchSeq}">
+    <div class="build-head"><div class="title">${s.status === "copied" ? "Search copied" : "No search"}</div><span class="key">Ctrl Shift F</span></div>
+    ${body}
+  </div>`;
+}
+
 function render() {
   const next = document.createElement("template");
-  next.innerHTML = itemCard() + buildCard();
+  next.innerHTML = searchCard() + itemCard() + buildCard();
   morphChildren(document.getElementById("overlay"), next.content);
 }
 
@@ -168,6 +184,15 @@ listen("overlay-toggle", async () => {
   }
   state.showBuild = !state.showBuild;
   if (state.showBuild) state.build = await invoke("overlay_build").catch(() => null);
+  render();
+});
+
+let searchHide = null;
+listen("overlay-search", (event) => {
+  state.search = event.payload;
+  state.searchSeq += 1;
+  clearTimeout(searchHide);
+  searchHide = setTimeout(() => { state.search = null; render(); }, 6000);
   render();
 });
 

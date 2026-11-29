@@ -213,6 +213,12 @@ input, textarea, button, select { font: inherit; color: inherit; }
 .changes-table td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; padding-left: 24px; }
 .changes-table td:last-child { width: 90px; }
 
+.search-panel { display: flex; align-items: center; gap: 20px; padding: 14px 18px; margin: -10px 0 28px; }
+.search-body { flex: 1; min-width: 0; }
+.search-label { font-weight: 600; margin-bottom: 6px; }
+.search-code { display: inline-block; max-width: 100%; padding: 5px 9px; border-radius: 5px; background: var(--bg); border: 1px solid var(--border-strong); font: 12.5px/1.4 var(--mono); color: var(--text); word-break: break-all; }
+.search-finds { margin-top: 6px; font-size: 12.5px; }
+
 /* ------------------------------------------------------------ diagnosis */
 
 .diagnosis { margin-bottom: 16px; }
