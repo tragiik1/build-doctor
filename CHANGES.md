@@ -3,6 +3,19 @@
 Running log so any session can pick up where the last stopped.
 Newest first.
 
+## 2026-11-29: `doctor unique`, and the item pricing test plan
+
+`doctor unique "<name>"` prints a unique's text from Path of Building's data
+(roll ranges as PoB stores them; a partial name lists matches), so items can
+be fed to `doctor item` without typing them. Checked: Adonia's Ego from PoB's
+data equips on a fixture build with no unread lines.
+
+The item pricing idea (does PoB's measured value to played builds track the
+market price?) needs poe.ninja, which blocks the cloud environment, and the
+player's PC does not yet offer its folder to cloud sessions. The procedure and
+pass mark are fixed in `docs/ITEM-PRICING-TEST.md` before any result, to run
+in a Claude Code session on the player's PC.
+
 ## 2026-11-29: Market timing, tested out of sample
 
 **Asked:** "what else would genuinely help me get rich" (same bar: maybe = scrap).

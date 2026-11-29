@@ -150,6 +150,16 @@ enum Command {
         jobs: Option<usize>,
     },
 
+    /// A unique item's text from Path of Building's data (roll ranges as
+    /// PoB stores them; PoB uses the middle of each range), ready for
+    /// `doctor item`. A partial name lists the matches.
+    Unique {
+        /// The item's name, or part of it.
+        name: String,
+        #[arg(long, default_value = PINNED_POB)]
+        pob: String,
+    },
+
     /// What currency trades for now on the Currency Exchange, and what each
     /// did from this day of past leagues on (GGG's exchange history).
     Market {
@@ -334,6 +344,27 @@ fn run(cli: Cli) -> AnyResult<ExitCode> {
         data.adopt_platform_installs();
     }
     match cli.command {
+        Command::Unique { name, pob } => {
+            let engine = pob::Engine::start(&installed(&data, &pob)?)?;
+            let found = engine.find_unique(&name)?;
+            if cli.json {
+                return print_json(&found);
+            }
+            let items = found["items"].as_array().cloned().unwrap_or_default();
+            if found["exact"] == true {
+                println!("{}", items[0]["text"].as_str().unwrap_or(""));
+                return Ok(ExitCode::SUCCESS);
+            }
+            if items.is_empty() {
+                eprintln!("No unique in Path of Building's data matches \"{name}\".");
+                return Ok(ExitCode::FAILURE);
+            }
+            eprintln!("No exact match for \"{name}\". Uniques containing it:");
+            for item in &items {
+                eprintln!("  {}", item["name"].as_str().unwrap_or(""));
+            }
+            return Ok(ExitCode::FAILURE);
+        }
         Command::Market { league, day } => {
             return market::run(data.root(), league.as_deref(), day, cli.json);
         }

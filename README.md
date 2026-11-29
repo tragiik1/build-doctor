@@ -89,6 +89,7 @@ doctor check <code | file | link>     # calculate a build, compare with its save
 doctor check <...> --all              # every stat PoB produced, exactly as PoB wrote it
 doctor coach <build>                  # what to do, in order, and why
 doctor ask <build> "<question>"       # the AI coach (ANTHROPIC_API_KEY; billed to that account)
+doctor unique "<name>"                # a unique's text from PoB's data, ready for doctor item
 doctor market [--league <name>]       # exchange prices now, and what each currency did from this day of past leagues
 doctor market --day 2                 # the same for day 2 of a new league, without reading today's market
 doctor market-study --out <dir> [--names]
