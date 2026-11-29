@@ -214,12 +214,19 @@ fn verdict(
         None => b.class.clone(),
     };
     let (dmg, label) = stats.damage();
-    let mut out = vec![format!(
-        "{who}{} using {}. Path of Building puts your damage at {} {label}.",
-        b.level.map(|l| format!(", level {l},")).unwrap_or_default(),
-        b.main_skill.as_deref().unwrap_or("your main skill"),
-        number(dmg)
-    )];
+    let skill = b.main_skill.as_deref().unwrap_or("your main skill");
+    let level = b.level.map(|l| format!(", level {l},")).unwrap_or_default();
+    let mut out = vec![if dmg > 0.0 {
+        format!(
+            "{who}{level} using {skill}. Path of Building puts your damage at {} {label}.",
+            number(dmg)
+        )
+    } else {
+        // Nothing to weigh damage advice against: say so rather than "0 DPS".
+        format!(
+            "{who}{level} using {skill}. Path of Building calculates no damage for {skill}: it is either a skill Path of Building cannot model yet, or the main skill set in Path of Building deals none. The advice below covers survival."
+        )
+    }];
     if let Some(r) = realistic
         && let Some(i) = r.metrics.iter().position(|m| m.damage)
         && r.configured[i] > 0.0

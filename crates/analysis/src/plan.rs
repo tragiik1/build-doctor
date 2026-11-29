@@ -193,9 +193,10 @@ pub fn plan(
     let goal = options.goal;
     let uses_full_dps = start.full_dps > 0.0;
     if goal_value(goal, uses_full_dps, &start) <= 0.0 {
-        return Err(Error::Analysis(
-            "PoB reports no value for this goal on the realistic build".into(),
-        ));
+        return Err(Error::Analysis(match goal {
+            Goal::Damage => "Path of Building calculates no damage for this build's main skill, so a damage plan has nothing to raise. Plan for survival, or pick a main skill that deals damage in Path of Building.".into(),
+            Goal::Survival => "Path of Building calculates no max hit for this build, so a survival plan has nothing to raise.".into(),
+        }));
     }
 
     let mut steps: Vec<PlanStep> = Vec::new();

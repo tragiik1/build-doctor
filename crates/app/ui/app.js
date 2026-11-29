@@ -59,7 +59,40 @@ const state = {
 };
 
 // The app's mark (the icon without its tile): spectacles, one lens lit.
-const MARK = `<svg class="mark" viewBox="0 0 64 24" aria-hidden="true"><rect x="0.5" y="10" width="7" height="4.5" rx="1" fill="#f6ead0"/><rect x="56.5" y="10" width="7" height="4.5" rx="1" fill="#f6ead0"/><circle cx="44" cy="12.25" r="5.6" fill="#ffb30f"/><circle cx="20" cy="12.25" r="8.4" fill="none" stroke="#f6ead0" stroke-width="3"/><circle cx="44" cy="12.25" r="8.4" fill="none" stroke="#f6ead0" stroke-width="3"/><path d="M28 9.6 Q32 7 36 9.6" fill="none" stroke="#f6ead0" stroke-width="2.6"/></svg>`;
+const MARK = `<svg class="mark" viewBox="0 0 64 24" aria-hidden="true"><rect x="0.5" y="10" width="7" height="4.5" rx="1" fill="#f6ead0"/><rect x="56.5" y="10" width="7" height="4.5" rx="1" fill="#f6ead0"/><circle class="lens" cx="44" cy="12.25" r="5.6" fill="#ffb30f"/><circle cx="20" cy="12.25" r="8.4" fill="none" stroke="#f6ead0" stroke-width="3"/><circle cx="44" cy="12.25" r="8.4" fill="none" stroke="#f6ead0" stroke-width="3"/><path d="M28 9.6 Q32 7 36 9.6" fill="none" stroke="#f6ead0" stroke-width="2.6"/></svg>`;
+
+// The loading sigil: a rune circle with a sweeping arc and an ember core.
+const SIGIL = (() => {
+  const ticks = Array.from({ length: 24 }, (_, i) =>
+    `<line x1="24" y1="4.5" x2="24" y2="${i % 6 === 0 ? 9 : i % 2 === 0 ? 7.4 : 6.4}" transform="rotate(${i * 15} 24 24)"/>`).join("");
+  return `<svg class="sigil" viewBox="0 0 48 48" aria-hidden="true">
+    <circle class="s-ring" cx="24" cy="24" r="21.5"/>
+    <g class="s-ticks">${ticks}</g>
+    <circle class="s-arc" cx="24" cy="24" r="21.5" pathLength="100"/>
+    <circle class="s-inner" cx="24" cy="24" r="12.5"/>
+    <path class="s-core" d="M24 17.5 30.5 24 24 30.5 17.5 24Z"/>
+  </svg>`;
+})();
+
+// A panel saying what is being worked out, with the sigil.
+function loader(title, detail, key = "loading") {
+  return `<div class="panel loader" data-key="${key}">${SIGIL}<div class="phase"><strong>${esc(title)}</strong>${detail ? `<span class="muted">${esc(detail)}</span>` : ""}</div></div>`;
+}
+
+// Grey outlines of what is coming, shimmering.
+function skeleton(rows) {
+  return `<div class="panel skeleton" data-key="skeleton" aria-hidden="true">${Array.from({ length: rows }, (_, i) => `
+    <div class="skel-row"><span class="skel skel-n"></span><span class="skel-lines"><span class="skel" style="width:${[46, 38, 52, 34][i % 4]}%"></span><span class="skel" style="width:${[78, 64, 86, 70][i % 4]}%"></span></span></div>`).join("")}</div>`;
+}
+
+// Step numbers as the game numbers its acts.
+const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
+
+// Item name colours as in game.
+function rarityClass(rarity) {
+  const r = String(rarity ?? "").toLowerCase();
+  return ["normal", "magic", "rare", "unique"].includes(r) ? `rarity-${r}` : "";
+}
 
 // ---------------------------------------------------------------- helpers
 
@@ -452,7 +485,9 @@ function showLive() {
   if (!entry?.live || !box || state.view !== "ask") return;
   const main = document.querySelector(".main");
   const atEnd = main && main.scrollHeight - main.scrollTop - main.clientHeight < 80;
-  box.innerHTML = renderLive(entry.live);
+  const next = document.createElement("template");
+  next.innerHTML = renderLive(entry.live);
+  morphChildren(box, next.content);
   if (atEnd) scrollToEnd();
 }
 
@@ -634,26 +669,108 @@ function phaseShare(phase) {
 
 function render() {
   const root = document.getElementById("app");
-  // A redraw keeps the cursor where the player is typing.
-  const focused = document.activeElement;
-  const typing = focused && focused.id && (focused.tagName === "TEXTAREA" || focused.tagName === "INPUT")
-    ? { id: focused.id, start: focused.selectionStart, end: focused.selectionEnd }
-    : null;
-  if (!state.overview && state.view !== "market" && state.view !== "ask") {
-    const scroll = root.querySelector(".home")?.scrollTop ?? 0;
-    root.innerHTML = renderStart();
-    const home = root.querySelector(".home");
-    if (home) home.scrollTop = scroll;
-  } else {
-    const scroll = root.querySelector(".main")?.scrollTop ?? 0;
-    root.innerHTML = `<div class="shell">${renderRail()}<main class="main"><div class="page">${renderView()}</div></main></div>`;
-    const main = root.querySelector(".main");
-    if (main) main.scrollTop = scroll;
+  const home = !state.overview && state.view !== "market" && state.view !== "ask";
+  const html = home
+    ? renderStart()
+    : `<div class="shell" data-key="shell">${renderRail()}<main class="main"><div class="page" data-key="${esc(state.view)}-${state.loadSeq}">${renderView()}</div></main></div>`;
+  const next = document.createElement("template");
+  next.innerHTML = html;
+  morphChildren(root, next.content);
+  placeIndicator();
+}
+
+// ---------------------------------------------------------------- morphing
+//
+// A redraw changes the page in place rather than replacing it: elements that
+// stay keep their scroll, focus, open sections and running transitions, and
+// only new elements play their entrance. Elements with a data-key are
+// matched by key (a different key means a new element); the rest by position
+// and tag.
+
+const keyOf = (n) => (n.nodeType === 1 ? n.getAttribute("data-key") : null);
+
+function morphChildren(from, to) {
+  const incoming = [...to.childNodes];
+  const keys = new Set(incoming.map(keyOf).filter((k) => k != null));
+  let cur = from.firstChild;
+  const dropStale = () => {
+    while (cur && keyOf(cur) != null && !keys.has(keyOf(cur))) {
+      const gone = cur;
+      cur = cur.nextSibling;
+      gone.remove();
+    }
+  };
+  for (const t of incoming) {
+    dropStale();
+    const key = keyOf(t);
+    let match = null;
+    if (key != null) {
+      for (let n = cur; n; n = n.nextSibling) if (keyOf(n) === key) { match = n; break; }
+    } else if (cur && keyOf(cur) == null && cur.nodeType === t.nodeType && cur.nodeName === t.nodeName) {
+      match = cur;
+    }
+    if (!match) {
+      from.insertBefore(t, cur);
+      continue;
+    }
+    if (match === cur) cur = cur.nextSibling;
+    else from.insertBefore(match, cur);
+    morphNode(match, t);
   }
-  const field = typing && document.getElementById(typing.id);
-  if (field && !field.disabled) {
-    field.focus();
-    try { field.setSelectionRange(typing.start, typing.end); } catch { /* not a text field */ }
+  while (cur) {
+    const gone = cur;
+    cur = cur.nextSibling;
+    gone.remove();
+  }
+}
+
+function morphNode(f, t) {
+  if (f.nodeType !== 1) {
+    if (f.nodeValue !== t.nodeValue) f.nodeValue = t.nodeValue;
+    return;
+  }
+  // Placed by script after each redraw (the nav indicator).
+  if (f.hasAttribute("data-measured")) return;
+  const focused = f === document.activeElement;
+  for (const { name } of [...f.attributes]) {
+    if (t.hasAttribute(name)) continue;
+    // A section the player opened stays open.
+    if (name === "open" && f.tagName === "DETAILS") continue;
+    f.removeAttribute(name);
+  }
+  for (const { name, value } of [...t.attributes]) {
+    if (f.getAttribute(name) !== value) f.setAttribute(name, value);
+  }
+  if (f.tagName === "TEXTAREA") {
+    if (!focused && f.value !== t.textContent) f.value = t.textContent;
+    return;
+  }
+  morphChildren(f, t);
+  if (f.tagName === "INPUT") {
+    if (f.type === "checkbox") f.checked = t.hasAttribute("checked");
+    else if (!focused && f.value !== (t.getAttribute("value") ?? "")) f.value = t.getAttribute("value") ?? "";
+  } else if (f.tagName === "SELECT") {
+    const chosen = [...t.options].find((o) => o.hasAttribute("selected")) ?? t.options[0];
+    if (chosen && f.value !== chosen.value) f.value = chosen.value;
+  }
+}
+
+// The gold marker beside the open page slides to it.
+function placeIndicator() {
+  const nav = document.querySelector(".nav");
+  const mark = nav?.querySelector(".nav-mark");
+  if (!mark) return;
+  const active = nav.querySelector("button.active");
+  if (!active) { mark.style.opacity = "0"; return; }
+  const first = !mark.dataset.placed;
+  if (first) mark.style.transition = "none";
+  mark.style.opacity = "1";
+  mark.style.transform = `translateY(${active.offsetTop}px)`;
+  mark.style.height = `${active.offsetHeight}px`;
+  if (first) {
+    void mark.offsetHeight;
+    mark.style.transition = "";
+    mark.dataset.placed = "1";
   }
 }
 
@@ -761,6 +878,10 @@ function renderStart() {
       ${all.length ? `<p class="home-example muted">Just looking? <button class="link" data-action="example" ${off}>Open an example build</button></p>` : ""}
     </section>`;
   const setup = `
+    <section class="home-hero">
+      <h1>Your build, measured</h1>
+      <p>Build Doctor runs Path of Building on your build and tells you what to fix, in order. Every number is calculated, never guessed.</p>
+    </section>
     <section class="home-section">
       <h2>One-time setup</h2>
       <p class="muted">Build Doctor calculates every number with Path of Building ${esc(e?.pinned ?? "")}. It downloads it once (about 50 MB, every file checked) into its own folder; your own Path of Building is left alone.</p>
@@ -776,14 +897,14 @@ function renderStart() {
           <span><strong>Market timing</strong><span class="muted">What to sell, hold and buy on each day of a league, from every past league's trades.</span></span>
           <span class="home-link-go">Open</span>
         </button>
-        <button class="home-link" data-view="ask">
+        ${ready ? `<button class="home-link" data-view="ask">
           <span><strong>Ask the coach</strong><span class="muted">Items, gems, mechanics and the market, answered from Path of Building's data and cited sources.</span></span>
           <span class="home-link-go">Open</span>
-        </button>
+        </button>` : ""}
       </div>
     </section>`;
   return `
-    <div class="home">
+    <div class="home" data-key="home">
       <header class="home-head">
         <div class="wordmark">${MARK}Build Doctor</div>
         <span class="faint">${state.app ? versionLabel() : ""}${ready ? ` · Path of Building ${esc(e.installed)}` : ""}</span>
@@ -802,9 +923,10 @@ function renderBusy() {
   const b = state.busy;
   const determinate = b.progress != null;
   return `
-    <div class="panel progress" style="margin-top:16px">
+    <div class="panel progress ${determinate ? "" : "loader"}" data-key="busy">
+      ${determinate ? "" : SIGIL}
       <div class="phase"><strong>${esc(b.title)}</strong><span class="muted">${esc(b.detail)}</span></div>
-      <div class="track ${determinate ? "" : "indeterminate"}"><i style="${determinate ? `width:${(b.progress * 100).toFixed(1)}%` : ""}"></i></div>
+      ${determinate ? `<div class="track"><i style="width:${(b.progress * 100).toFixed(1)}%"></i></div>` : ""}
     </div>`;
 }
 
@@ -818,6 +940,7 @@ function renderRail() {
         <div class="build-links"><button class="link" data-action="to-start">Open a build</button></div>
       </div>
       <nav class="nav">
+        <span class="nav-mark" data-measured aria-hidden="true"></span>
         <button class="${state.view === "ask" ? "active" : ""}" data-view="ask" title="Questions about items, gems, mechanics and the market"><span>Ask the coach</span><small>${state.ask.working ? "…" : ""}</small></button>
         <button class="${state.view === "market" ? "active" : ""}" data-view="market" title="What to sell, hold and buy on each day of a league"><span>Market timing</span><small></small></button>
       </nav>
@@ -859,6 +982,7 @@ function renderRail() {
         </div>
       </div>
       <nav class="nav">
+        <span class="nav-mark" data-measured aria-hidden="true"></span>
         ${navItems(build)}
         <div class="nav-group">Tools</div>
         ${navItems(tools)}
@@ -923,21 +1047,18 @@ function renderBrief() {
     </div></div>`;
   const b = state.brief;
   if (!b || b.status === "running") {
-    return head + `<div class="panel progress">
-      <div class="phase"><strong>Working out your plan</strong><span class="muted">Path of Building is testing fixes, skill levels and combat conditions on your build. About half a minute.</span></div>
-      <div class="track indeterminate"><i></i></div>
-    </div>`;
+    return head + loader("Working out your plan", "Path of Building is testing fixes, skill levels and combat conditions on your build. About half a minute.") + skeleton(4);
   }
   if (b.status === "error") {
     return head + `<div class="panel"><div class="panel-body" style="padding-top:16px"><p class="muted" style="margin:0 0 10px">The plan could not be worked out. The other pages still work.</p><div class="error" style="margin:0">${esc(b.error)}</div></div></div>`;
   }
   const r = b.result;
   const changed = renderChanges();
-  const verdict = `<div class="panel brief-verdict"><div class="panel-body">${r.verdict.map((v) => `<p>${esc(v)}</p>`).join("")}</div></div>`;
+  const verdict = `<div class="panel brief-verdict lead"><div class="panel-body">${r.verdict.map((v) => `<p>${esc(v)}</p>`).join("")}</div></div>`;
   const steps = `<div class="section-head"><h2>What to do, in order</h2>${b.withRealistic ? "" : `<span class="meta">Adding the realistic numbers…</span>`}</div>
     <ol class="panel plan-steps">${r.steps.map((s, i) => `
       <li class="plan-step">
-        <div class="step-n">${i + 1}</div>
+        <div class="step-n" aria-label="Step ${i + 1}">${ROMAN[i] ?? i + 1}</div>
         <div class="step-body">
           <h3>${esc(s.title)}</h3>
           <p class="step-how">${esc(s.how)}</p>
@@ -992,7 +1113,7 @@ function renderChanges() {
   const body = rows.length
     ? `<table class="data changes-table">${rows.map(({ g, r, was }) => `<tr><td>${esc(g.title === "Largest hit survived" ? `${r.label} max hit` : g.title === "Resistances" ? `${r.label} resistance` : r.label)}</td><td class="num">${value(g, r, was)} <span class="faint">→</span> ${value(g, r, r.value)}</td><td class="num">${change(g, r, was)}</td></tr>`).join("")}</table>`
     : `<p class="muted" style="margin:0">None of the numbers shown here changed.</p>`;
-  return `<div class="panel changes">
+  return `<div class="panel reload-changes lead">
     <div class="panel-head"><h2>What changed since the last version</h2><span class="meta">${identity.length ? esc(identity.join(" · ")) + " · " : ""}<button class="link" data-action="hide-changes">Hide</button></span></div>
     <div class="panel-body">${body}</div>
   </div>`;
@@ -1044,7 +1165,7 @@ function renderMarket() {
     </div></div>`;
   if (!m.data) {
     if (m.error) return head + `<div class="error">${esc(m.error)}</div><button class="btn small" data-action="market-retry" style="margin-top:12px">Try again</button>`;
-    return head + `<div class="panel progress"><div class="phase"><strong>Reading the Currency Exchange</strong><span class="muted">GGG's hourly trade records. The first visit finds the league's start; later visits are quick.</span></div><div class="track indeterminate"><i></i></div></div>`;
+    return head + loader("Reading the Currency Exchange", "GGG's hourly trade records. The first visit finds the league's start; later visits are quick.");
   }
   const v = m.data;
   const snap = v.snapshot;
@@ -1082,7 +1203,7 @@ function renderMarket() {
     </div>`;
   };
   const mv = v.moves && !pastHistory ? v.moves : null;
-  const summary = mv ? `<div class="panel moves">
+  const summary = mv ? `<div class="panel moves lead">
     <div class="panel-head"><h2>Day ${mv.day}: what to do with your currency</h2><span class="meta">the 50 currencies traded most · changes in Divine Orbs</span></div>
     <div class="panel-body">
       <div class="moves-grid">
@@ -1235,8 +1356,9 @@ function renderLive(live) {
   const steps = live.steps.length
     ? `<ol class="live-steps">${live.steps.map((step) => `<li>${esc(step)}</li>`).join("")}</ol>`
     : "";
-  const text = live.text ? `<div class="md">${markdown(live.text, [], [])}</div>` : "";
-  return `${steps}${text}<div class="track indeterminate live-track"><i></i></div>`;
+  const text = live.text ? `<div class="md writing">${markdown(live.text, [], [])}</div>` : "";
+  const status = live.text ? "Writing" : live.steps.length ? "Checking in Path of Building" : "Thinking";
+  return `${steps}${text}<div class="live-status">${SIGIL}<span>${status}</span></div>`;
 }
 
 function renderAnswer(a) {
@@ -1348,7 +1470,9 @@ function renderDiagnosisPage() {
     <div class="tiles">
       ${o.minionDps && !dmg
         ? tile("Minion DPS", fmt(o.minionDps), "Your own skills deal none")
-        : tile(full ? "Full DPS" : "Combined DPS", fmt(dmg), o.minionDps ? `Minions ${fmt(o.minionDps)}` : "Main skill")}
+        : !dmg
+          ? tile("Damage", "–", `None calculated for ${o.build.mainSkill ?? "the main skill"}`)
+          : tile(full ? "Full DPS" : "Combined DPS", fmt(dmg), o.minionDps ? `Minions ${fmt(o.minionDps)}` : "Main skill")}
       ${tile("Total EHP", fmt(stat("Pools", "TotalEHP")), "Effective hit pool")}
       ${tile("Smallest max hit", smallest ? fmt(smallest.value) : "–", smallest ? `${smallest.label} damage` : "")}
       ${tile(es && es > (life ?? 0) ? "Energy shield" : "Life", fmt(es && es > (life ?? 0) ? es : life), es && life ? `Life ${fmt(life)} · ES ${fmt(es)}` : es ? "Energy shield only" : "No energy shield")}
@@ -1441,7 +1565,7 @@ function renderGear() {
       <h1>Gear upgrades</h1>
       <p>Pick a slot to see what each stat is worth there, and get a trade search ranked by it.</p>
     </div></div>`;
-  if (!g) return head + (state.gearLoading ? `<div class="panel empty">Reading your gear…</div>` : "");
+  if (!g) return head + (state.gearLoading ? loader("Reading your gear", "Path of Building lists what each slot wears.") : "");
 
   const settings = `
     <div class="panel" style="margin-bottom:16px"><div class="panel-body settings">
@@ -1454,7 +1578,7 @@ function renderGear() {
 
   const slots = `<div class="slot-grid">${g.slots.map((s) => `
     <button class="slot-card ${g.selected === s.slot ? "on" : ""}" data-slot="${esc(s.slot)}" ${state.busy ? 'aria-disabled="true"' : ""}>
-      <span class="slot-name">${esc(s.slot)}</span><span class="slot-item">${esc(s.item.split(", ")[0])}</span><span class="slot-base">${esc(s.base)}</span>
+      <span class="slot-name">${esc(s.slot)}</span><span class="slot-item ${rarityClass(s.rarity)}">${esc(s.item.split(", ")[0])}</span><span class="slot-base">${esc(s.base)}</span>
     </button>`).join("")}</div>`;
 
   let detail = "";
@@ -1538,7 +1662,7 @@ function renderItem() {
       </div>
     </div>`;
   }).join("");
-  return head + `<div class="item-name">${esc(c.item)}</div>` + unread + `<div class="stack">${slots}</div>`;
+  return head + `<div class="item-name ${rarityClass(c.rarity)}">${esc(c.item)}</div>` + unread + `<div class="stack">${slots}</div>`;
 }
 
 function renderDiagnosis() {
@@ -1546,9 +1670,8 @@ function renderDiagnosis() {
   if (!d) return "";
   const head = (meta) => `<div class="panel-head"><h2>What to fix</h2><span class="meta">${meta}</span></div>`;
   if (d.status === "running") {
-    return `<div class="panel diagnosis">${head("checking")}<div class="panel-body">
-      <div class="muted">Path of Building is testing resistances, accuracy and its own warnings, recalculating the build in full for each fix.</div>
-      <div class="track indeterminate" style="margin-top:12px"><i></i></div>
+    return `<div class="panel diagnosis">${head("checking")}<div class="panel-body inline-loader" data-key="run">
+      ${SIGIL}<span class="muted">Path of Building is testing resistances, accuracy and its own warnings, recalculating the build in full for each fix.</span>
     </div></div>`;
   }
   if (d.status === "error") {
@@ -1560,7 +1683,7 @@ function renderDiagnosis() {
     return n ? `${n} ${n === 1 ? one : many}` : null;
   };
   const meta = [count("problem", "problem", "problems"), count("gain", "fix", "fixes"), count("note", "note", "notes")].filter(Boolean).join(" · ");
-  return `<div class="panel diagnosis">${head(meta)}<div class="panel-body">
+  return `<div class="panel diagnosis">${head(meta)}<div class="panel-body reveal" data-key="done">
     ${findings.length
       ? `<ol class="findings">${findings.map(finding).join("")}</ol>`
       : `<div class="muted">Nothing to fix. Path of Building finds no problems and no measurable gains.</div>`}
@@ -1690,6 +1813,9 @@ function condNote(a) {
 
 function renderPlan() {
   const p = state.plan;
+  // A build whose main skill PoB gives no damage can only be planned for survival.
+  const hasDamage = (stat("Offence", "FullDPS") || stat("Offence", "CombinedDPS") || 0) > 0;
+  if (!hasDamage && state.goal === "damage") state.goal = "survival";
   const keptCount = state.kept.size;
   const total = state.overview.assumptions.filter((a) => a.kind === "condition").length;
   const head = `
@@ -1699,7 +1825,10 @@ function renderPlan() {
     </div></div>
     <div class="toolbar" style="margin-bottom:16px">
       <span class="field-label">Goal</span>
-      <div class="seg">${[["damage", "Damage"], ["survival", "Survival"]].map(([v, l]) => `<button class="${state.goal === v ? "on" : ""}" data-goal="${v}">${l}</button>`).join("")}</div>
+      <div class="seg">${[["damage", "Damage"], ["survival", "Survival"]].map(([v, l]) => {
+        const off = v === "damage" && !hasDamage;
+        return `<button class="${state.goal === v ? "on" : ""}" data-goal="${v}" ${off ? 'aria-disabled="true" title="Path of Building calculates no damage for this build\'s main skill"' : ""}>${l}</button>`;
+      }).join("")}</div>
       <span class="field-label" style="margin-left:8px">${state.goal === "damage" ? "Survival" : "Damage"} loss allowed</span>
       <div class="seg">${[[0, "None"], [5, "5%"], [null, "Any"]].map(([v, l]) => `<button class="${state.maxLoss === v ? "on" : ""}" data-loss="${v ?? "any"}">${l}</button>`).join("")}</div>
       <span class="field-label" style="margin-left:8px">Steps</span>
@@ -1711,8 +1840,8 @@ function renderPlan() {
 
   if (busyHere()) {
     const b = state.busy;
-    return head + `<div class="panel progress">
-      <div class="phase"><strong>${esc(b.detail || "Starting")}</strong><button class="btn small" data-action="cancel">Stop after this step</button></div>
+    return head + `<div class="panel progress plan-progress" data-key="busy">
+      <div class="progress-top">${SIGIL}<div class="phase"><strong>${esc(b.detail || "Starting")}</strong><span class="muted">${b.progress == null ? "" : `${Math.round(b.progress * 100)}% of the plan`}</span></div><button class="btn small" data-action="cancel">Stop after this step</button></div>
       <div class="track ${b.progress == null ? "indeterminate" : ""}"><i style="${b.progress == null ? "" : `width:${(b.progress * 100).toFixed(1)}%`}"></i></div>
       <div class="note" style="margin-top:12px">Every candidate is screened with Path of Building's own calculator, then the best swaps are applied to your tree and fully recalculated. About 10 to 20 seconds per step.</div>
     </div>`;
@@ -1725,9 +1854,11 @@ function renderPlan() {
   const end = p.steps.length ? p.steps[p.steps.length - 1].after : p.start;
   const dStart = damage(p, p.start);
   const dEnd = damage(p, end);
+  // A build PoB gives no damage has no damage column to show.
+  const dealsDamage = dStart > 0 || dEnd > 0;
   const summary = p.steps.length
-    ? `<div class="summary">
-        <div class="tile"><div class="label">${label}, realistic</div><div class="value">${fmt(dStart)} <span class="faint" style="font-weight:400">→</span> ${fmt(dEnd)}</div><div class="sub ${tone(pct(dStart, dEnd))}">${signed(pct(dStart, dEnd))} after ${p.steps.length} steps</div></div>
+    ? `<div class="summary ${dealsDamage ? "" : "two"}">
+        ${dealsDamage ? `<div class="tile"><div class="label">${label}, realistic</div><div class="value">${fmt(dStart)} <span class="faint" style="font-weight:400">→</span> ${fmt(dEnd)}</div><div class="sub ${tone(pct(dStart, dEnd))}">${signed(pct(dStart, dEnd))} after ${p.steps.length} steps</div></div>` : ""}
         <div class="tile"><div class="label">Total EHP</div><div class="value">${fmt(end.ehp)}</div><div class="sub ${tone(pct(p.start.ehp, end.ehp))}">${signed(pct(p.start.ehp, end.ehp))}</div></div>
         <div class="tile"><div class="label">Smallest max hit</div><div class="value">${fmt(end.minHit)}</div><div class="sub ${tone(pct(p.start.minHit, end.minHit))}">${signed(pct(p.start.minHit, end.minHit))}</div></div>
       </div>`
@@ -1735,13 +1866,13 @@ function renderPlan() {
 
   const steps = p.steps.map((s, i) => `
     <div class="panel step">
-      <div class="n">${i + 1}</div>
+      <div class="n" aria-label="Step ${i + 1}">${ROMAN[i] ?? i + 1}</div>
       <div class="moves">
         <div class="move"><span class="verb take">Take</span><div class="chips">${chips(s.take, "")}</div></div>
         <div class="move"><span class="verb drop">Drop</span><div class="chips">${chips(s.drop, "drop")}</div></div>
       </div>
-      <div class="deltas">
-        ${delta(label, pct(damage(p, s.before), damage(p, s.after)))}
+      <div class="deltas ${dealsDamage ? "" : "two"}">
+        ${dealsDamage ? delta(label, pct(damage(p, s.before), damage(p, s.after))) : ""}
         ${delta("EHP", pct(s.before.ehp, s.after.ehp))}
         ${delta("Min hit", pct(s.before.minHit, s.after.minHit))}
       </div>
@@ -1754,7 +1885,7 @@ function renderPlan() {
     </div>
     <div class="note">
       Each step was applied to your tree and fully recalculated by Path of Building, then reloaded fresh, as importing it would. No step spends extra points or raises a Path of Building warning.
-      ${p.maxOtherLoss === 0 ? ` ${p.goal === "damage" ? "Survival" : "Damage"} never drops below where it started.` : p.maxOtherLoss == null ? ` Any ${p.goal === "damage" ? "survival" : "damage"} loss was allowed.` : ` ${p.goal === "damage" ? "Survival" : "Damage"} stays within ${p.maxOtherLoss}% of where it started.`}
+      ${!dealsDamage ? " Path of Building calculates no damage for this build's main skill, so only survival is shown." : p.maxOtherLoss === 0 ? ` ${p.goal === "damage" ? "Survival" : "Damage"} never drops below where it started.` : p.maxOtherLoss == null ? ` Any ${p.goal === "damage" ? "survival" : "damage"} loss was allowed.` : ` ${p.goal === "damage" ? "Survival" : "Damage"} stays within ${p.maxOtherLoss}% of where it started.`}
       ${p.keptConditions < p.totalConditions ? ` Judged without the ${p.totalConditions - p.keptConditions} conditions you did not keep.` : ""}
       New path attribute nodes use Path of Building's default attribute; pick what you need in game.
       ${p.cancelled ? " Stopped early on request." : ""}

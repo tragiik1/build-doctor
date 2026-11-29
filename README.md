@@ -14,7 +14,7 @@ Download `Build-Doctor.zip` from
 extract it anywhere you can write to (not Program Files), and run
 `build-doctor.exe` in the `Build Doctor` folder. Everything stays in that
 folder: the app, the command-line `doctor.exe`, and Path of Building in
-`data` (installed on first start: one download, ~390 MB, every file
+`data` (installed on first start: about 1,100 files, ~50 MB, every file
 verified). Moving or deleting the folder moves or removes all of it. The
 single `build-doctor.exe` from the release still works too; it keeps its
 data in `%LOCALAPPDATA%\build-doctor`, and the first start from the folder
@@ -148,5 +148,8 @@ doctor verify                                                  # precision gate
 ```
 
 CI runs all three on Windows and Linux.
+
+The app's titles are set in Cinzel by the Cinzel Project Authors, under the
+SIL Open Font License 1.1 (`crates/app/ui/fonts/OFL.txt`).
 
 This product isn't affiliated with or endorsed by Grinding Gear Games in any way.

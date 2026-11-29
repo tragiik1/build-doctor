@@ -3,6 +3,46 @@
 Running log so any session can pick up where the last stopped.
 Newest first.
 
+## 2026-11-29: The look: PoE2's panels, calm motion, and fixes found on the way
+
+**Asked:** polish the UI; loading and other animations themed on PoE2, clean
+and professional, no bloat.
+
+- **Redraws change the page in place.** Every update used to rebuild the
+  whole page, so nothing could animate and some state was lost (a "Why" you
+  opened folded shut when the plan updated; progress bars jumped). The UI
+  now morphs the page (a small in-place diff in `app.js`): elements that stay
+  keep focus, scroll, open sections and running transitions; only what is
+  new plays an entrance.
+- **The look.** Warm near-blacks, parchment text and worked brass after PoE2's
+  own panels; Cinzel (SIL OFL, bundled in `ui/fonts` with its licence) for
+  titles only, Segoe UI for everything read. Ornament marks structure: a
+  gilded rule with a diamond under each title, diamond bullets on section
+  heads, a gilded top edge on the lead panel of a page. Plan steps are
+  numbered as the game numbers its acts (I, II, III). Item names take their
+  rarity colour on Gear upgrades and Check an item.
+- **Motion, only where something arrives or is being worked out.** A rune
+  circle (sweeping arc, slow ticks, an ember core) for anything being
+  calculated; gold bars with a moving sheen that fill smoothly; shimmering
+  outlines of the plan while it is worked out; pages and arriving results
+  rise into place once; a gold marker slides to the open page; the coach's
+  answer shows each check as it happens, with a pulsing caret while it
+  writes; the lit lens of the logo breathes on the home screen. Everything
+  stops under the system's reduced-motion setting.
+- **First start** says what the app does in one line above the install.
+- **Fixes found while checking each page:**
+  - A build whose main skill PoB gives no damage (Elemental Storm here):
+    the passive tree plan failed with "PoB reports no value for this goal";
+    Damage is now unavailable there with the reason, the plan defaults to
+    survival and shows no empty damage column. Diagnosis shows "Damage –
+    None calculated for Elemental Storm" instead of "Combined DPS 0", and the
+    coach says so instead of "0 DPS".
+  - When PoB does not come back to the same numbers after trying an item
+    (a Thorns build), the error was raw XML; it now names the stats that
+    moved and says no result is shown rather than a possibly wrong one.
+  - The README said Path of Building is a ~390 MB download; it is about
+    1,100 files, ~50 MB, as the app says.
+
 ## 2026-11-29: Coach without a build; the PoB edit loop; trade league
 
 **Asked:** keep refining; what else is limited; quality of life.

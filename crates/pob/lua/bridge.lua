@@ -223,13 +223,24 @@ local function ensureOriginal()
 		local a, b = { }, { }
 		for line in canonical(loadedXml or ""):gmatch("[^\n]+") do a[#a + 1] = line end
 		for line in canonical(restored or ""):gmatch("[^\n]+") do b[#b + 1] = line end
+		-- Name what moved in words a player can read: "AverageHit 45.1 -> 0".
 		local diffs = { }
 		for i = 1, math.max(#a, #b) do
 			if a[i] ~= b[i] and #diffs < 3 then
-				diffs[#diffs + 1] = (a[i] or ""):gsub("^%s+", ""):sub(1, 160) .. " -> " .. (b[i] or ""):gsub("^%s+", ""):sub(1, 160)
+				local stat, before = (a[i] or ""):match('stat="([^"]+)" value="([^"]*)"')
+				local _, after = (b[i] or ""):match('stat="([^"]+)" value="([^"]*)"')
+				if stat then
+					local short = function(v)
+						local n = tonumber(v)
+						return n and string.format("%.4g", n) or (v or "none")
+					end
+					diffs[#diffs + 1] = stat .. " " .. short(before) .. " -> " .. short(after)
+				elseif #diffs == 0 then
+					diffs[#diffs + 1] = "the build's settings"
+				end
 			end
 		end
-		error("PoB did not return to the build's original state after a what-if: " .. table.concat(diffs, " | "), 0)
+		error("[user] Path of Building did not come back to the same numbers after trying the change (" .. table.concat(diffs, ", ") .. "). That is a Path of Building quirk with this build, so no result is shown rather than one that could be wrong.", 0)
 	end
 	dirty = false
 end
