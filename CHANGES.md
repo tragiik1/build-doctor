@@ -3,6 +3,41 @@
 Running log so any session can pick up where the last stopped.
 Newest first.
 
+## 2026-11-29: Code audit: what AI-written code is known for, checked
+
+**Asked:** people say AI code is full of issues; investigate ours, refine,
+optimise.
+
+Checked, with tools where they exist:
+- **Strict lints** (`clippy::pedantic`): mostly style (missing backticks
+  in docs, `#[must_use]`). The ones that can hide bugs were read one by one:
+  exact float comparisons compare values from the same data (intended), and
+  the casts are small date and count conversions. Nothing wrong.
+- **Panics:** every `expect` outside tests guards an invariant (the engine
+  pool returns one result per item; bundled data parses).
+- **Security:** every outside string put into the page (build and item
+  names, league names, poe2db, the coach's answers) goes through escaping;
+  the coach's Markdown is escaped before formatting (now tested); paths are
+  checked to stay in their folders; links open only on allowed sites.
+- **Swallowed errors:** each is a deliberate fallback (a warm-up that the
+  first open retries, best-effort clean-up after an update).
+
+Fixed:
+- **Duplicate code:** two copies of the date function (assistant and
+  market); one, tested (leap days included), in `market`.
+- **Unused dependency:** `ureq` in the `doctor` crate.
+- **Dead code:** `planProgress` state written three times and never read;
+  three CSS rules nothing used.
+- **Stale comments:** the market crate said "first 60 days" (21 since the
+  hold-out test); a duplicated comment in the UI.
+- **One 2,100-line UI file with its riskiest parts untested.** The pure
+  parts are modules now: `lib/format.js` (escaping, number formats),
+  `lib/morph.js` (the in-place redraw), `lib/markdown.js` (the coach's
+  answers). `node --test crates/app/ui/tests/*.test.mjs` covers escaping,
+  formats and Markdown (no answer can become markup, unverified numbers
+  marked, citations), and runs in CI; `tests/morph.browser.cjs` checks the
+  redraw in Chromium (focus, caret, open sections, keys, selects).
+
 ## 2026-11-29: Faster, cleaner, a new mark
 
 **Asked:** keep refining; bugs; performance and speed; clean up what looks

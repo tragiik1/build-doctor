@@ -1,6 +1,10 @@
 // Build Doctor interface. Every number shown comes from the Rust side, which
 // gets it from Path of Building; this file only lays it out.
 
+import { esc, fmt, pct, signed, pointChange, tone, sameSet, oneLine } from "./lib/format.js";
+import { morphChildren } from "./lib/morph.js";
+import { markdown } from "./lib/markdown.js";
+
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 
@@ -24,7 +28,6 @@ const state = {
   steps: 5,
   maxLoss: 0,            // % of the other side the plan may give up; null = any
   plan: null,
-  planProgress: null,
   copied: false,
   app: null,             // { version, commit }
   update: null,          // { release, status: "available" | "installing" | "error", progress, error }
@@ -83,44 +86,8 @@ function rarityClass(rarity) {
 
 // ---------------------------------------------------------------- helpers
 
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-
-function fmt(v) {
-  if (v == null || Number.isNaN(v)) return "–";
-  const abs = Math.abs(v);
-  const digits = abs >= 1000 ? 0 : abs >= 100 ? 1 : 2;
-  return v.toLocaleString("en-US", { maximumFractionDigits: digits });
-}
-
-function pct(before, after) {
-  return before === 0 ? 0 : ((after - before) / before) * 100;
-}
-
-function signed(change) {
-  if (Math.abs(change) < 0.05) return "0%";
-  return (change > 0 ? "+" : "−") + Math.abs(change).toFixed(1) + "%";
-}
-
-// A change in percentage points ("+3 pts"), for values that are percentages.
-function pointChange(points) {
-  if (Math.abs(points) < 0.05) return "0";
-  return `${points > 0 ? "+" : "−"}${fmt(Math.abs(points))} pts`;
-}
-
-function tone(change) {
-  return Math.abs(change) < 0.05 ? "faint" : change > 0 ? "pos" : "neg";
-}
-
 function damage(plan, s) {
   return plan.usesFullDps ? s.fullDps : s.combinedDps + s.minionDps;
-}
-
-function sameSet(a, b) {
-  return a && b && a.size === b.size && [...a].every((x) => b.has(x));
-}
-
-function oneLine(v) {
-  return String(v).split(/[\n\t]+/).map((s) => s.trim()).filter(Boolean).join("; ");
 }
 
 // Search settings survive restarts (per-viewer convenience only).
@@ -307,8 +274,6 @@ async function forgetSaved(id) {
   await refreshSaved();
 }
 
-// Runs in the background after a build loads; the overview fills it in when
-// it arrives, unless another build was loaded meanwhile.
 // Runs in the background after a build loads: the diagnosis, then the
 // coach's brief from it, then the realistic numbers and the brief again with
 // them. Results for a build loaded meanwhile are dropped.
@@ -623,9 +588,7 @@ async function runRealistic() {
 
 async function runPlan() {
   state.plan = null;
-  state.planProgress = { step: 1, steps: state.steps, phase: "Starting" };
   const result = await run("Building your passive tree plan", "", () => invoke("plan", { kept: [...state.kept], goal: state.goal, steps: state.steps, maxLoss: state.maxLoss }));
-  state.planProgress = null;
   if (result) state.plan = result;
   render();
 }
@@ -658,7 +621,6 @@ listen("install-progress", (event) => {
 });
 
 listen("plan-progress", (event) => {
-  state.planProgress = event.payload;
   if (state.busy) {
     const p = event.payload;
     state.busy.detail = `Step ${p.step} of ${p.steps}: ${p.phase}`;
@@ -696,82 +658,6 @@ function render() {
   next.innerHTML = html;
   morphChildren(root, next.content);
   placeIndicator();
-}
-
-// ---------------------------------------------------------------- morphing
-//
-// A redraw changes the page in place rather than replacing it: elements that
-// stay keep their scroll, focus, open sections and running transitions, and
-// only new elements play their entrance. Elements with a data-key are
-// matched by key (a different key means a new element); the rest by position
-// and tag.
-
-const keyOf = (n) => (n.nodeType === 1 ? n.getAttribute("data-key") : null);
-
-function morphChildren(from, to) {
-  const incoming = [...to.childNodes];
-  const keys = new Set(incoming.map(keyOf).filter((k) => k != null));
-  let cur = from.firstChild;
-  const dropStale = () => {
-    while (cur && keyOf(cur) != null && !keys.has(keyOf(cur))) {
-      const gone = cur;
-      cur = cur.nextSibling;
-      gone.remove();
-    }
-  };
-  for (const t of incoming) {
-    dropStale();
-    const key = keyOf(t);
-    let match = null;
-    if (key != null) {
-      for (let n = cur; n; n = n.nextSibling) if (keyOf(n) === key) { match = n; break; }
-    } else if (cur && keyOf(cur) == null && cur.nodeType === t.nodeType && cur.nodeName === t.nodeName) {
-      match = cur;
-    }
-    if (!match) {
-      from.insertBefore(t, cur);
-      continue;
-    }
-    if (match === cur) cur = cur.nextSibling;
-    else from.insertBefore(match, cur);
-    morphNode(match, t);
-  }
-  while (cur) {
-    const gone = cur;
-    cur = cur.nextSibling;
-    gone.remove();
-  }
-}
-
-function morphNode(f, t) {
-  if (f.nodeType !== 1) {
-    if (f.nodeValue !== t.nodeValue) f.nodeValue = t.nodeValue;
-    return;
-  }
-  // Placed by script after each redraw (the nav indicator).
-  if (f.hasAttribute("data-measured")) return;
-  const focused = f === document.activeElement;
-  for (const { name } of [...f.attributes]) {
-    if (t.hasAttribute(name)) continue;
-    // A section the player opened stays open.
-    if (name === "open" && f.tagName === "DETAILS") continue;
-    f.removeAttribute(name);
-  }
-  for (const { name, value } of [...t.attributes]) {
-    if (f.getAttribute(name) !== value) f.setAttribute(name, value);
-  }
-  if (f.tagName === "TEXTAREA") {
-    if (!focused && f.value !== t.textContent) f.value = t.textContent;
-    return;
-  }
-  morphChildren(f, t);
-  if (f.tagName === "INPUT") {
-    if (f.type === "checkbox") f.checked = t.hasAttribute("checked");
-    else if (!focused && f.value !== (t.getAttribute("value") ?? "")) f.value = t.getAttribute("value") ?? "";
-  } else if (f.tagName === "SELECT") {
-    const chosen = [...t.options].find((o) => o.hasAttribute("selected")) ?? t.options[0];
-    if (chosen && f.value !== chosen.value) f.value = chosen.value;
-  }
 }
 
 // The gold marker beside the open page slides to it.
@@ -1400,64 +1286,6 @@ function renderAnswer(a) {
     ? `<details class="checked"><summary>How this was checked · ${a.steps.length} ${a.steps.length === 1 ? "step" : "steps"}</summary><ol>${a.steps.map((step) => `<li>${esc(step)}</li>`).join("")}</ol></details>`
     : "";
   return `${body}${note}${check}${sources}<div class="answer-foot">${steps}<span class="faint">${esc(model)}${cost}</span></div>`;
-}
-
-// A small Markdown subset (paragraphs, lists, tables, bold, italics, code)
-// rendered from escaped text, so nothing in an answer can become markup.
-// Numbers the check could not trace are marked; [n] links to source n.
-function markdown(text, unverified, sources) {
-  const lines = text.replace(/\r\n/g, "\n").split("\n");
-  const out = [];
-  let para = [];
-  let list = null;
-  let table = [];
-  const flushPara = () => { if (para.length) out.push(`<p>${inline(para.join(" "), unverified, sources)}</p>`); para = []; };
-  const flushList = () => { if (list) out.push(`<${list.tag}>${list.items.map((i) => `<li>${inline(i, unverified, sources)}</li>`).join("")}</${list.tag}>`); list = null; };
-  const flushTable = () => {
-    if (!table.length) return;
-    const rows = table.filter((r) => !/^\|?[\s:|-]+\|?$/.test(r)).map((r) => r.replace(/^\||\|$/g, "").split("|").map((c) => c.trim()));
-    const [header, ...body] = rows;
-    out.push(`<table class="data md-table"><thead><tr>${header.map((c) => `<th>${inline(c, unverified, sources)}</th>`).join("")}</tr></thead><tbody>${body.map((r) => `<tr>${r.map((c) => `<td>${inline(c, unverified, sources)}</td>`).join("")}</tr>`).join("")}</tbody></table>`);
-    table = [];
-  };
-  const flush = () => { flushPara(); flushList(); flushTable(); };
-  for (const line of lines) {
-    const bullet = line.match(/^\s*[-*•]\s+(.*)$/);
-    const numbered = line.match(/^\s*\d+[.)]\s+(.*)$/);
-    const heading = line.match(/^#{1,4}\s+(.*)$/);
-    if (/^\s*\|.*\|\s*$/.test(line)) { flushPara(); flushList(); table.push(line.trim()); continue; }
-    flushTable();
-    if (!line.trim()) { flushPara(); flushList(); continue; }
-    if (heading) { flush(); out.push(`<h4>${inline(heading[1], unverified, sources)}</h4>`); continue; }
-    if (bullet || numbered) {
-      flushPara();
-      const tag = bullet ? "ul" : "ol";
-      if (list && list.tag !== tag) flushList();
-      if (!list) list = { tag, items: [] };
-      list.items.push((bullet || numbered)[1]);
-      continue;
-    }
-    if (list && /^\s{2,}\S/.test(line)) { list.items[list.items.length - 1] += " " + line.trim(); continue; }
-    flushList();
-    para.push(line.trim());
-  }
-  flush();
-  return out.join("");
-}
-
-function inline(text, unverified, sources) {
-  let html = esc(text)
-    .replace(/`([^`]+)`/g, "<code>$1</code>")
-    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-    .replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\w)/g, "$1<em>$2</em>");
-  for (const n of unverified) {
-    const pattern = new RegExp(`(^|[^\\w.,])(${esc(n).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})(?![\\w]|[.,]\\d)`, "g");
-    html = html.replace(pattern, `$1<mark class="unverified" title="Not found in Path of Building's results or a cited source">$2</mark>`);
-  }
-  return html.replace(/ ?\[(\d+)\]/g, (match, n) => {
-    const src = sources[Number(n) - 1];
-    return src ? `<sup class="cite">${src.url ? `<button class="link" data-open="${esc(src.url)}">${n}</button>` : n}</sup>` : match;
-  });
 }
 
 // The landing page: can the numbers be trusted, the key numbers, what to

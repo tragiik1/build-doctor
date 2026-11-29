@@ -31,6 +31,8 @@ jobs:
       - run: rustup toolchain install stable --profile minimal -c clippy,rustfmt
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --exclude build-doctor --all-targets --locked -- -D warnings
+      # The app's interface helpers: escaping, number formats, Markdown.
+      - run: node --test crates/app/ui/tests/*.test.mjs
 
   # The engine, its tests and the precision gate on both platforms. The
   # desktop app is built and linted on Windows, so the
