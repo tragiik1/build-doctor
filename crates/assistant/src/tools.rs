@@ -131,7 +131,7 @@ pub fn definitions() -> Vec<Value> {
         }),
         json!({
             "name": "market",
-            "description": "Path of Exile 2 Currency Exchange prices and timing, from GGG's public record of every exchange trade. Returns the league and which day of it it is, prices in Divine Orbs (volume-weighted over the last 6 hours of real trades; Exalted per Divine to convert), Exalted per Divine and the Mirror's price against past leagues on the same day, and for each currency what it did from this day of the five past challenge leagues on (median change in Divines, and how many leagues agree). Use it for any question about what currency or exchange items are worth, or when to sell, hold or buy them. Pass `currency` to look up items whose name contains it; leave it out for the strongest rules. Pass `day` to plan for that day of a new league instead of reading today's market. Rules exist only where past leagues agree; say so when there is none. It does not price items on the trade site.",
+            "description": "Path of Exile 2 Currency Exchange prices and timing, from GGG's public record of every exchange trade. Returns the league and which day of it it is, prices in Divine Orbs (volume-weighted over the last 6 hours of real trades; Exalted per Divine to convert), Exalted per Divine and the Mirror's price against past leagues on the same day, and for each currency what it did from this day of the five past challenge leagues on (median change in Divines, and how many leagues agree). Use it for any question about what currency or exchange items are worth, or when to sell, hold or buy them. Pass `currency` to look up items whose name contains it; leave it out for the strongest rules. `todaysMoves` is the short answer to what to do with currency today: of the 50 most traded currencies, which to convert away from and which to keep, with its own tested accuracy. Pass `day` to plan for that day of a new league instead of reading today's market. Rules exist only where past leagues agree; say so when there is none. It does not price items on the trade site.",
             "input_schema": {
                 "type": "object",
                 "properties": {
@@ -388,6 +388,23 @@ fn market(bench: Bench<'_>, input: MarketQuery) -> Result<Value, String> {
         "pastLeagues": view.history,
         "exaltedPerDivineNow": ex,
         "rulesGivenUpToDay": view.rule_days,
+        "todaysMoves": view.moves.as_ref().map(|m| {
+            let short = |list: &Vec<::market::Timing>| -> Vec<Value> {
+                list.iter()
+                    .map(|t| {
+                        let p = if t.week.verdict != ::market::Verdict::Unclear { &t.week } else { t.later.as_ref().unwrap_or(&t.week) };
+                        json!({"name": t.name, "medianChangeInDivines": p.median, "byDay": p.to_day, "leaguesAgreeing": p.agree, "leagues": p.leagues})
+                    })
+                    .collect()
+            };
+            json!({
+                "day": m.day,
+                "of": "the 50 currencies traded most in a league's first week",
+                "convertAwayFrom": short(&m.sell),
+                "keepOrBuy": short(&m.keep),
+                "testedAccuracyOnThese": m.accuracy,
+            })
+        }),
         "testedAccuracy": view.accuracy,
         "gauges": view.gauges,
         "currencies": items,

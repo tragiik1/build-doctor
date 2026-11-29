@@ -68,6 +68,38 @@ pub fn run(
             a.naive * 100.0
         );
     }
+    if let Some(m) = &view.moves {
+        println!();
+        println!(
+            "Day {}: what to do with your currency (the {} currencies traded most)",
+            m.day,
+            market::LIQUID
+        );
+        for (title, list) in [
+            ("  Convert away from", &m.sell),
+            ("  Keep, or buy", &m.keep),
+        ] {
+            println!("{title}");
+            for t in list {
+                let p = rule(t);
+                println!(
+                    "    {:+5.0}% by day {:<2}  {}",
+                    p.median * 100.0,
+                    p.to_day,
+                    t.name
+                );
+            }
+        }
+        if let Some(a) = &m.accuracy {
+            println!(
+                "  Tested on these: right {:.0}% of the time over the next week ({} rules), against {:.0}% for the best naive guess.",
+                a.right * 100.0,
+                a.rules,
+                a.naive * 100.0
+            );
+        }
+        println!();
+    }
     println!(
         "History: {} (measured {}).",
         view.history.join(", "),

@@ -179,10 +179,27 @@ pub struct Accuracy {
 }
 
 impl Profile {
+    /// The `n` currencies traded most in a league's first week: the ones a
+    /// player can buy and sell in bulk.
+    pub fn most_traded(&self, n: usize) -> Vec<&str> {
+        let mut ids: Vec<(&str, f64)> = self
+            .traded
+            .iter()
+            .map(|(id, t)| (id.as_str(), *t))
+            .collect();
+        ids.sort_by(|a, b| b.1.total_cmp(&a.1));
+        ids.into_iter().take(n).map(|(id, _)| id).collect()
+    }
+
     /// Leave-one-league-out test of the `horizon`-day rules from each day:
     /// rules are built from the other leagues (one fewer league needed) and
     /// checked against the one left out.
     pub fn holdout(&self, horizon: usize) -> Vec<Accuracy> {
+        self.holdout_for(horizon, |_| true)
+    }
+
+    /// [`Profile::holdout`] over the currencies `keep` accepts.
+    pub fn holdout_for(&self, horizon: usize, keep: impl Fn(&str) -> bool) -> Vec<Accuracy> {
         let change = |row: &Vec<Option<f64>>, from: usize, to: usize| -> Option<f64> {
             let (a, b) = (row.get(from - 1).copied()??, row.get(to - 1).copied()??);
             (a > 0.0).then(|| b / a - 1.0)
@@ -190,7 +207,10 @@ impl Profile {
         let mut out = Vec::new();
         for day in 2..=DAYS.saturating_sub(horizon) {
             let (mut rules, mut right, mut falls, mut seen) = (0, 0, 0, 0);
-            for rows in self.prices.values() {
+            for (id, rows) in &self.prices {
+                if !keep(id) {
+                    continue;
+                }
                 for (held, held_row) in rows.iter().enumerate() {
                     let Some(actual) = change(held_row, day, day + horizon) else {
                         continue;

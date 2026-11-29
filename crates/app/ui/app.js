@@ -810,8 +810,26 @@ function renderMarket() {
     ? `<div class="verdict"><strong>No rules this late</strong><span class="muted">${esc(snap.league)} is on day ${snap.day}. Rules are given up to day ${v.ruleDays}: tested on past leagues left out of the data, later ones were barely better than a guess. Below are today's prices. For a new league, use League start.</span></div>`
     : "";
   const tested = v.accuracy && !pastHistory
-    ? `<p class="tested">Tested: on each past league left out of the data in turn, the rules from day ${v.accuracy.day} were right <strong>${Math.round(v.accuracy.right * 100)}%</strong> of the time over the following week (${v.accuracy.rules} rules), against ${Math.round(v.accuracy.naive * 100)}% for the best naive guess.</p>`
+    ? `<p class="tested">All currencies: on each past league left out of the data in turn, the rules from day ${v.accuracy.day} were right <strong>${Math.round(v.accuracy.right * 100)}%</strong> of the time over the following week (${v.accuracy.rules} rules), against ${Math.round(v.accuracy.naive * 100)}% for the best naive guess.</p>`
     : "";
+  const moveRow = (t) => {
+    const p = marketRule(t);
+    const now = live && t.now ? `<span class="faint">${esc(marketPrice(t.now.divines, v.exaltedPerDivine))}</span>` : "";
+    return `<div class="move-row" title="${esc(p.changes.map((c) => `${c.league}: ${c.change >= 0 ? "+" : ""}${Math.round(c.change * 100)}%`).join("\n"))}">
+      <span>${esc(t.name)}</span>${now}
+      <span class="${p.median < 0 ? "neg" : "pos"}">${p.median >= 0 ? "+" : "−"}${Math.abs(Math.round(p.median * 100))}% <span class="faint">by day ${p.toDay}</span></span>
+    </div>`;
+  };
+  const mv = v.moves && !pastHistory ? v.moves : null;
+  const summary = mv ? `<div class="panel moves">
+    <div class="panel-head"><h2>Day ${mv.day}: what to do with your currency</h2><span class="meta">the 50 currencies traded most · changes in Divine Orbs</span></div>
+    <div class="panel-body">
+      <div class="moves-grid">
+        <div><div class="label">Convert away from</div>${mv.sell.map(moveRow).join("") || `<p class="muted">Nothing reliable.</p>`}</div>
+        <div><div class="label">Keep, or buy</div>${mv.keep.map(moveRow).join("") || `<p class="muted">Nothing reliable.</p>`}</div>
+      </div>
+      ${mv.accuracy ? `<p class="tested">Tested on these currencies: right <strong>${Math.round(mv.accuracy.right * 100)}%</strong> of the time over the following week (${mv.accuracy.rules} rules) on past leagues left out of the data, against ${Math.round(mv.accuracy.naive * 100)}% for the best naive guess.</p>` : ""}
+    </div></div>` : "";
   const whole = (x) => Math.round(x).toLocaleString("en-US");
   const gauges = `<div class="tiles two">${v.gauges.map((g) => {
     const past = g.past.map(([, x]) => x);
@@ -864,7 +882,8 @@ function renderMarket() {
     ${list("rises", "Hold, or buy early: usually gains value", "change in Divines")}
   </div>`;
   const note = `<p class="note">Changes are in Divine Orbs: the median over ${esc(v.history.join(", "))} (measured ${esc(v.generated)}), from day ${v.patternDay}. Divines themselves gain against Exalted and Chaos Orbs early in a league, so most currencies fall in Divines. Hover a row for each league's change. Past leagues are evidence, not a promise: 1.0 is a new economy.</p>`;
-  return head + controls + late + tested + (m.loading ? `<div class="track indeterminate" style="margin-bottom:14px"><i></i></div>` : "") + gauges + search + lists + (pastHistory ? "" : note);
+  const detail = pastHistory ? "" : `<div class="section-head"><h2>Every currency with a rule</h2></div>${tested}`;
+  return head + controls + late + (m.loading ? `<div class="track indeterminate" style="margin-bottom:14px"><i></i></div>` : "") + summary + gauges + detail + search + lists + (pastHistory ? "" : note);
 }
 
 // The AI coach: questions about the build, answered by Claude working

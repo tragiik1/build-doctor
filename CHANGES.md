@@ -3,6 +3,24 @@
 Running log so any session can pick up where the last stopped.
 Newest first.
 
+## 2026-11-29: Market timing: the day's moves, first
+
+**Asked:** less text; only ideas that are really worth it; refine what exists.
+
+The decision on any day of a league fits in a few lines: which currencies to
+convert away from and which to keep. A card at the top of Market timing now
+says exactly that for the 50 currencies traded most in a league's first week
+(the ones bought and sold in bulk), six per side, most traded first, with the
+tested accuracy for that set. Leaving each past league out in turn, rules on
+these 50 were right 89% of the time from day 2 (against 61% for the best
+naive guess), 83-84% from days 3-7 (naive 54-59%), 78% from day 10: better
+than across all currencies (80%), because thinly traded items are the noisy
+ones. Day 2: convert away from Exalted (-49% in Divines by day 9), Perfect
+Jeweller's, Orb of Chance, Greater Exalted; keep Chaos (+70% by day 21), Omen
+of Light, Omen of Whittling (and Mirror-tier items, if affordable). Also in
+`doctor market` and the coach's `market` tool (`todaysMoves`); a test guards
+the accuracy on the shipped data.
+
 ## 2026-11-29: Item pricing scrapped; clearer build-link errors
 
 The item pricing test's first check, run on the player's PC, got HTTP 403 from
