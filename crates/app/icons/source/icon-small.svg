@@ -1,10 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
- <defs><radialGradient id="lens" cx="0.5" cy="0.45" r="0.6"><stop offset="0" stop-color="#ffd21a"/><stop offset="1" stop-color="#f39a12"/></radialGradient></defs>
- <rect x="0" y="0" width="512" height="512" rx="96" fill="#080c0a"/>
- <rect x="10" y="236" width="44" height="40" rx="8" fill="#f6ead0"/>
- <rect x="458" y="236" width="44" height="40" rx="8" fill="#f6ead0"/>
- <circle cx="366" cy="256" r="72" fill="url(#lens)"/>
- <circle cx="146" cy="256" r="94" fill="none" stroke="#f6ead0" stroke-width="40"/>
- <circle cx="366" cy="256" r="94" fill="none" stroke="#f6ead0" stroke-width="40"/>
- <path d="M226 230 Q256 204 286 230" fill="none" stroke="#f6ead0" stroke-width="30"/>
+ <!-- The 16–32 px version: heavier strokes so the taskbar stays sharp. -->
+ <rect x="0" y="0" width="512" height="512" rx="96" fill="#15171a"/>
+ <path d="M256 84 L428 256 L256 428 L84 256 Z" fill="none" stroke="#c9a35d" stroke-width="52" stroke-linejoin="round"/>
+ <path d="M256 196 V316 M196 256 H316" fill="none" stroke="#e8eaed" stroke-width="52" stroke-linecap="round"/>
 </svg>

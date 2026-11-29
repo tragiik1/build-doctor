@@ -65,40 +65,60 @@ impl Icons {
         *fetched = true;
         let _ = fs::create_dir_all(&self.dir);
         match self.fetch(&slug) {
-            Some((ext, mime, bytes)) => {
+            Fetched::Art(ext, mime, bytes) => {
                 let _ = fs::write(self.dir.join(format!("{slug}.{ext}")), &bytes);
                 let _ = fs::remove_file(&none);
                 Some(data_url(mime, &bytes))
             }
-            None => {
+            Fetched::NoArt => {
                 let _ = fs::write(&none, b"");
                 None
             }
+            // Offline or a host unreachable: try again next time.
+            Fetched::Failed => None,
         }
     }
 
-    fn fetch(&self, slug: &str) -> Option<(&'static str, &'static str, Vec<u8>)> {
-        let page = self
-            .agent
-            .get(&format!("{}/us/{slug}", self.pages))
-            .call()
-            .ok()?
-            .into_body()
-            .read_to_string()
-            .ok()?;
-        let url = art_url(&page, &self.art)?;
-        let bytes = self
-            .agent
-            .get(&url)
-            .call()
-            .ok()?
-            .into_body()
-            .with_config()
-            .limit(MAX_BYTES)
-            .read_to_vec()
-            .ok()?;
-        image_kind(&bytes).map(|(ext, mime)| (ext, mime, bytes))
+    fn fetch(&self, slug: &str) -> Fetched {
+        let page = match self.agent.get(&format!("{}/us/{slug}", self.pages)).call() {
+            Ok(response) => match response.into_body().read_to_string() {
+                Ok(page) => page,
+                Err(_) => return Fetched::Failed,
+            },
+            // poe2db answers a page it does not have with 404.
+            Err(ureq::Error::StatusCode(404)) => return Fetched::NoArt,
+            Err(_) => return Fetched::Failed,
+        };
+        let Some(url) = art_url(&page, &self.art) else {
+            return Fetched::NoArt;
+        };
+        let bytes = match self.agent.get(&url).call() {
+            Ok(response) => match response
+                .into_body()
+                .with_config()
+                .limit(MAX_BYTES)
+                .read_to_vec()
+            {
+                Ok(bytes) => bytes,
+                Err(_) => return Fetched::Failed,
+            },
+            Err(ureq::Error::StatusCode(404)) => return Fetched::NoArt,
+            Err(_) => return Fetched::Failed,
+        };
+        match image_kind(&bytes) {
+            Some((ext, mime)) => Fetched::Art(ext, mime, bytes),
+            None => Fetched::NoArt,
+        }
     }
+}
+
+/// What a lookup found.
+enum Fetched {
+    Art(&'static str, &'static str, Vec<u8>),
+    /// poe2db has no page or no art for it: remembered for a while.
+    NoArt,
+    /// The network failed: not remembered.
+    Failed,
 }
 
 /// poe2db's page name for an item: words joined by underscores, without
@@ -172,6 +192,63 @@ mod tests {
         let elsewhere = r#"<meta property="og:image" content="https://example.com/x.webp">"#;
         assert_eq!(art_url(elsewhere, ART), None);
         assert_eq!(art_url("<html></html>", ART), None);
+    }
+
+    /// A server that answers every request with 404, once per request.
+    fn not_found_server() -> String {
+        use std::io::{Read as _, Write as _};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let mut stream = stream;
+                let mut buf = [0u8; 2048];
+                let _ = stream.read(&mut buf);
+                let _ = stream.write_all(
+                    b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+                );
+            }
+        });
+        address
+    }
+
+    fn icons_at(dir: &Path, pages: &str) -> Icons {
+        Icons {
+            dir: dir.to_owned(),
+            pages: pages.to_owned(),
+            art: format!("{pages}/image/Art/2DItems/"),
+            agent: ureq::Agent::config_builder()
+                .timeout_global(Some(Duration::from_secs(5)))
+                .build()
+                .into(),
+        }
+    }
+
+    #[test]
+    fn remembers_missing_art_but_not_network_failures() {
+        let dir = std::env::temp_dir().join(format!("bd-icons-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let mut fetched = false;
+
+        // poe2db has no page for it: remembered, so not asked again.
+        let icons = icons_at(&dir, &not_found_server());
+        assert_eq!(icons.get("No Such Item", &mut fetched), None);
+        assert!(fetched);
+        assert!(dir.join("No_Such_Item.none").exists());
+        let mut again = false;
+        assert_eq!(icons.get("No Such Item", &mut again), None);
+        assert!(!again, "a known miss is not fetched again");
+
+        // Nothing listening: a network failure, tried again next time.
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let offline = icons_at(&dir, &format!("http://127.0.0.1:{port}"));
+        assert_eq!(offline.get("Mageblood", &mut fetched), None);
+        assert!(!dir.join("Mageblood.none").exists());
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

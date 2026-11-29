@@ -3,6 +3,41 @@
 Running log so any session can pick up where the last stopped.
 Newest first.
 
+## 2026-11-29: Faster, cleaner, a new mark
+
+**Asked:** keep refining; bugs; performance and speed; clean up what looks
+too much; a new logo; research clean UIs.
+
+**Speed** (measured on a 4-thread machine, the Deadeye sample build):
+- Each what-if PoB runs was 4 full passes: 2 to settle the change, 2 to
+  settle the restore. When the first restore pass reproduces the original
+  exactly, the build is in a state already known to be settled, so the
+  confirming pass is skipped. Diagnosis 11.4 s → 9.9 s. Proven not to change
+  a number: diagnosis and realistic output for four builds, byte for byte
+  identical with and without it (52 KB of JSON); engine tests pass and the
+  precision gate is exact.
+- Opening a build again in the same session (or reloading a file that did
+  not change) reuses its results: the plan shows in about 1 s instead of
+  about 25 s. Keyed by the build's exact XML (SHA-256); PoB's results for a
+  build are deterministic. The 8 most recent builds are kept.
+- PoB's engines start while the home screen shows, so the first build no
+  longer waits for their start-up (3.3 s here).
+- CPUs with 12 or more threads run 6 engines instead of 4 (each holds about
+  500 MB, so smaller machines keep up to 4).
+
+**Look**, after Linear's and Raycast's: neutral surfaces told apart by small
+steps of light, faint borders, one accent, no ornament. Gone: Cinzel titles,
+diamonds, gilded rules and edges, gradients, inset shadows, Roman numerals,
+the rune-circle loader (now a thin spinner). The game shows through its own
+item art and rarity colours.
+
+**New mark:** a gem with a plus, gold on a dark tile; app icons re-rendered
+(16–32 px from a heavier version so the taskbar stays sharp).
+
+**Bug:** a network failure while fetching an item's art was remembered as
+"no art" for a week. Only poe2db saying it has none (a 404, or a page
+without item art) is remembered now; failures are tried again. Test added.
+
 ## 2026-11-29: Item art on Gear upgrades; neutral colours; calmer motion
 
 **Asked:** an icon for each item if a source exists; the colours hurt (like

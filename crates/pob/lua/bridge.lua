@@ -218,7 +218,16 @@ local function ensureOriginal()
 	if not dirty then
 		return
 	end
-	local restored = bd_settle()
+	-- One pass first: when it reproduces the original exactly, the build is
+	-- back in a state already known to be settled (recalculating it gives
+	-- the same output), so a confirming pass would only repeat it. Anything
+	-- else gets the full settle and the comparison below.
+	build.buildFlag = true
+	frame()
+	local restored = build:SaveDB("build-doctor")
+	if restored ~= loadedXml and canonical(restored or "") ~= canonical(loadedXml or "") then
+		restored = bd_settle()
+	end
 	if restored ~= loadedXml and canonical(restored or "") ~= canonical(loadedXml or "") then
 		local a, b = { }, { }
 		for line in canonical(loadedXml or ""):gmatch("[^\n]+") do a[#a + 1] = line end

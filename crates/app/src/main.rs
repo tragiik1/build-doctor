@@ -23,7 +23,7 @@ use analysis::{
 use assistant::{Answer, Bench, Client, Conversation, Progress};
 use pob::{DataDir, Pool};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 struct AppState {
     data: DataDir,
@@ -31,6 +31,10 @@ struct AppState {
     library: library::Library,
     /// Item art, kept once fetched.
     icons: Arc<icons::Icons>,
+    /// Results of builds opened this session, by the build's exact XML, so
+    /// opening one again (or reloading an unchanged file) is instant. PoB's
+    /// results for a build are deterministic.
+    cache: Mutex<Vec<(String, Cached)>>,
     pool: Mutex<Option<Arc<Pool>>>,
     /// The loaded build, as the user gave it.
     build: Mutex<Option<String>>,
@@ -57,6 +61,28 @@ struct Results {
     realistic: Option<Realistic>,
 }
 
+/// What a build's results are kept as for the session.
+#[derive(Default, Clone)]
+struct Cached {
+    overview: Option<Overview>,
+    diagnosis: Option<Diagnosis>,
+    /// With no condition kept.
+    realistic: Option<Realistic>,
+    gear: HashMap<String, SlotValues>,
+}
+
+/// Builds whose results are kept for the session.
+const CACHED_BUILDS: usize = 8;
+
+/// The cache key of a build: its XML's SHA-256.
+fn build_key(xml: &str) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(xml.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
 impl AppState {
     /// Keeps `store`'s result if no other build was loaded since `load`.
     fn keep(&self, load: u64, store: impl FnOnce(&mut Results)) -> CommandResult<()> {
@@ -65,6 +91,33 @@ impl AppState {
             store(&mut results);
         }
         Ok(())
+    }
+
+    /// The session's results for `xml`.
+    fn cached(&self, xml: &str) -> Cached {
+        let key = build_key(xml);
+        self.cache
+            .lock()
+            .ok()
+            .and_then(|c| c.iter().find(|(k, _)| *k == key).map(|(_, v)| v.clone()))
+            .unwrap_or_default()
+    }
+
+    /// Adds to the session's results for `xml`, newest last.
+    fn remember(&self, xml: &str, update: impl FnOnce(&mut Cached)) {
+        let key = build_key(xml);
+        let Ok(mut cache) = self.cache.lock() else {
+            return;
+        };
+        let mut entry = match cache.iter().position(|(k, _)| *k == key) {
+            Some(i) => cache.remove(i).1,
+            None => Cached::default(),
+        };
+        update(&mut entry);
+        cache.push((key, entry));
+        if cache.len() > CACHED_BUILDS {
+            cache.remove(0);
+        }
     }
 }
 
@@ -196,16 +249,24 @@ fn forget_build(state: State<'_, AppState>, id: String) -> CommandResult<()> {
 /// Calculates `xml` and makes it the loaded build; `keep` adds it to the
 /// kept builds.
 async fn open_xml(state: &AppState, xml: String, keep: bool) -> CommandResult<Overview> {
-    let pool = pool(state)?;
-    let calculated = xml.clone();
-    let overview = blocking(move || Ok(analysis::overview(&pool, &calculated)?)).await?;
+    let cached = state.cached(&xml);
+    let overview = match cached.overview {
+        Some(overview) => overview,
+        None => {
+            let pool = pool(state)?;
+            let calculated = xml.clone();
+            let overview = blocking(move || Ok(analysis::overview(&pool, &calculated)?)).await?;
+            state.remember(&xml, |c| c.overview = Some(overview.clone()));
+            overview
+        }
+    };
     if keep {
         // Keeping is a convenience: a failure to keep does not stop the build.
         let _ = state.library.save(&xml, &overview.build);
     }
     *state.build.lock().map_err(|e| e.to_string())? = Some(xml);
     state.loads.fetch_add(1, Ordering::SeqCst);
-    state.gear.lock().map_err(|e| e.to_string())?.clear();
+    *state.gear.lock().map_err(|e| e.to_string())? = cached.gear;
     *state.results.lock().map_err(|e| e.to_string())? = Results {
         overview: Some(overview.clone()),
         ..Results::default()
@@ -216,8 +277,16 @@ async fn open_xml(state: &AppState, xml: String, keep: bool) -> CommandResult<Ov
 #[tauri::command]
 async fn diagnose(state: State<'_, AppState>) -> CommandResult<Diagnosis> {
     let load = state.loads.load(Ordering::SeqCst);
-    let (pool, xml) = (pool(&state)?, build(&state)?);
-    let diagnosis = blocking(move || Ok(analysis::diagnose(&pool, &xml)?)).await?;
+    let xml = build(&state)?;
+    let diagnosis = match state.cached(&xml).diagnosis {
+        Some(d) => d,
+        None => {
+            let (pool, calculated) = (pool(&state)?, xml.clone());
+            let d = blocking(move || Ok(analysis::diagnose(&pool, &calculated)?)).await?;
+            state.remember(&xml, |c| c.diagnosis = Some(d.clone()));
+            d
+        }
+    };
     state.keep(load, |r| r.diagnosis = Some(diagnosis.clone()))?;
     Ok(diagnosis)
 }
@@ -253,8 +322,11 @@ async fn slot_values(state: State<'_, AppState>, slot: String) -> CommandResult<
     }
     let load = state.loads.load(Ordering::SeqCst);
     let (pool, xml) = (pool(&state)?, build(&state)?);
-    let name = slot.clone();
-    let values = blocking(move || Ok(analysis::slot_values(&pool, &xml, &name)?)).await?;
+    let (name, measured) = (slot.clone(), xml.clone());
+    let values = blocking(move || Ok(analysis::slot_values(&pool, &measured, &name)?)).await?;
+    state.remember(&xml, |c| {
+        c.gear.insert(slot.clone(), values.clone());
+    });
     if state.loads.load(Ordering::SeqCst) == load {
         state
             .gear
@@ -310,8 +382,23 @@ fn open_link(app: AppHandle, url: String) -> CommandResult<()> {
 #[tauri::command]
 async fn realistic(state: State<'_, AppState>, kept: Vec<String>) -> CommandResult<Realistic> {
     let load = state.loads.load(Ordering::SeqCst);
-    let (pool, xml) = (pool(&state)?, build(&state)?);
-    let realistic = blocking(move || Ok(analysis::realistic(&pool, &xml, &kept)?)).await?;
+    let xml = build(&state)?;
+    let cached = if kept.is_empty() {
+        state.cached(&xml).realistic
+    } else {
+        None
+    };
+    let realistic = match cached {
+        Some(r) => r,
+        None => {
+            let (pool, calculated, none_kept) = (pool(&state)?, xml.clone(), kept.is_empty());
+            let r = blocking(move || Ok(analysis::realistic(&pool, &calculated, &kept)?)).await?;
+            if none_kept {
+                state.remember(&xml, |c| c.realistic = Some(r.clone()));
+            }
+            r
+        }
+    };
     state.keep(load, |r| r.realistic = Some(realistic.clone()))?;
     Ok(realistic)
 }
@@ -578,12 +665,21 @@ fn pool(state: &AppState) -> CommandResult<Arc<Pool>> {
         .data
         .install(pob::PINNED_VERSION)
         .map_err(|e| e.to_string())?;
-    let size = std::thread::available_parallelism()
-        .map_or(2, |n| n.get())
-        .min(4);
+    let size = engines(std::thread::available_parallelism().map_or(4, |n| n.get()));
     let pool = Arc::new(Pool::new(&install, size).map_err(|e| e.to_string())?);
     *slot = Some(Arc::clone(&pool));
     Ok(pool)
+}
+
+/// PoB engines to run on a CPU with `threads` hardware threads: one per
+/// thread up to 4, and 6 from 12 threads on. Each engine keeps a core busy
+/// and holds about 500 MB, so more would cost memory for little.
+fn engines(threads: usize) -> usize {
+    if threads >= 12 {
+        6
+    } else {
+        threads.clamp(1, 4)
+    }
 }
 
 fn build(state: &AppState) -> CommandResult<String> {
@@ -622,6 +718,7 @@ fn main() {
         .manage(AppState {
             library: library::Library::new(data.root()),
             icons: Arc::new(icons::Icons::new(data.root())),
+            cache: Mutex::new(Vec::new()),
             data,
             pool: Mutex::new(None),
             build: Mutex::new(None),
@@ -633,6 +730,18 @@ fn main() {
             stop_answer: Arc::new(AtomicBool::new(false)),
         })
         .plugin(tauri_plugin_opener::init())
+        // Start Path of Building's engines while the home screen shows, so
+        // the first build opens without their start-up.
+        .setup(|app| {
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                let state = handle.state::<AppState>();
+                if state.data.install(pob::PINNED_VERSION).is_ok() {
+                    let _ = pool(&state);
+                }
+            });
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             engine_status,
             install_engine,
@@ -676,6 +785,20 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn runs_more_engines_only_on_big_cpus() {
+        assert_eq!(super::engines(2), 2);
+        assert_eq!(super::engines(4), 4);
+        assert_eq!(super::engines(8), 4);
+        assert_eq!(super::engines(16), 6);
+    }
+
+    #[test]
+    fn keys_builds_by_content() {
+        assert_eq!(super::build_key("<a/>"), super::build_key("<a/>"));
+        assert_ne!(super::build_key("<a/>"), super::build_key("<b/>"));
+    }
+
     use super::openable;
 
     #[test]

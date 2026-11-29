@@ -149,7 +149,4 @@ doctor verify                                                  # precision gate
 
 CI runs all three on Windows and Linux.
 
-The app's titles are set in Cinzel by the Cinzel Project Authors, under the
-SIL Open Font License 1.1 (`crates/app/ui/fonts/OFL.txt`).
-
 This product isn't affiliated with or endorsed by Grinding Gear Games in any way.

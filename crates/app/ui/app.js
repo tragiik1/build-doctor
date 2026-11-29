@@ -58,21 +58,11 @@ const state = {
   },
 };
 
-// The app's mark (the icon without its tile): spectacles, one lens lit.
-const MARK = `<svg class="mark" viewBox="0 0 64 24" aria-hidden="true"><rect x="0.5" y="10" width="7" height="4.5" rx="1" fill="#f6ead0"/><rect x="56.5" y="10" width="7" height="4.5" rx="1" fill="#f6ead0"/><circle class="lens" cx="44" cy="12.25" r="5.6" fill="#ffb30f"/><circle cx="20" cy="12.25" r="8.4" fill="none" stroke="#f6ead0" stroke-width="3"/><circle cx="44" cy="12.25" r="8.4" fill="none" stroke="#f6ead0" stroke-width="3"/><path d="M28 9.6 Q32 7 36 9.6" fill="none" stroke="#f6ead0" stroke-width="2.6"/></svg>`;
+// The app's mark: a gem with a plus.
+const MARK = `<svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 21 12 12 21 3 12Z" fill="none" stroke="#c9a35d" stroke-width="2" stroke-linejoin="round"/><path d="M12 9.2v5.6M9.2 12h5.6" fill="none" stroke="#ececee" stroke-width="2" stroke-linecap="round"/></svg>`;
 
-// The loading sigil: a rune circle with a sweeping arc and an ember core.
-const SIGIL = (() => {
-  const ticks = Array.from({ length: 24 }, (_, i) =>
-    `<line x1="24" y1="4.5" x2="24" y2="${i % 6 === 0 ? 9 : i % 2 === 0 ? 7.4 : 6.4}" transform="rotate(${i * 15} 24 24)"/>`).join("");
-  return `<svg class="sigil" viewBox="0 0 48 48" aria-hidden="true">
-    <circle class="s-ring" cx="24" cy="24" r="21.5"/>
-    <g class="s-ticks">${ticks}</g>
-    <circle class="s-arc" cx="24" cy="24" r="21.5" pathLength="100"/>
-    <circle class="s-inner" cx="24" cy="24" r="12.5"/>
-    <path class="s-core" d="M24 17.5 30.5 24 24 30.5 17.5 24Z"/>
-  </svg>`;
-})();
+// The loading indicator.
+const SIGIL = `<span class="spinner" aria-hidden="true"></span>`;
 
 // A panel saying what is being worked out, with the sigil.
 function loader(title, detail, key = "loading") {
@@ -84,9 +74,6 @@ function skeleton(rows) {
   return `<div class="panel skeleton" data-key="skeleton" aria-hidden="true">${Array.from({ length: rows }, (_, i) => `
     <div class="skel-row"><span class="skel skel-n"></span><span class="skel-lines"><span class="skel" style="width:${[46, 38, 52, 34][i % 4]}%"></span><span class="skel" style="width:${[78, 64, 86, 70][i % 4]}%"></span></span></div>`).join("")}</div>`;
 }
-
-// Step numbers as the game numbers its acts.
-const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
 
 // Item name colours as in game.
 function rarityClass(rarity) {
@@ -1091,7 +1078,7 @@ function renderBrief() {
   const steps = `<div class="section-head"><h2>What to do, in order</h2>${b.withRealistic ? "" : `<span class="meta">Adding the realistic numbers…</span>`}</div>
     <ol class="panel plan-steps">${r.steps.map((s, i) => `
       <li class="plan-step">
-        <div class="step-n" aria-label="Step ${i + 1}">${ROMAN[i] ?? i + 1}</div>
+        <div class="step-n">${i + 1}</div>
         <div class="step-body">
           <h3>${esc(s.title)}</h3>
           <p class="step-how">${esc(s.how)}</p>
@@ -1901,7 +1888,7 @@ function renderPlan() {
 
   const steps = p.steps.map((s, i) => `
     <div class="panel step">
-      <div class="n" aria-label="Step ${i + 1}">${ROMAN[i] ?? i + 1}</div>
+      <div class="n">${i + 1}</div>
       <div class="moves">
         <div class="move"><span class="verb take">Take</span><div class="chips">${chips(s.take, "")}</div></div>
         <div class="move"><span class="verb drop">Drop</span><div class="chips">${chips(s.drop, "drop")}</div></div>
