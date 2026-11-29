@@ -3,6 +3,18 @@
 Running log so any session can pick up where the last stopped.
 Newest first.
 
+## 2026-11-29: Item pricing scrapped; clearer build-link errors
+
+The item pricing test's first check, run on the player's PC, got HTTP 403 from
+poe.ninja for its builds and economy pages: it does not serve programs, even
+from a home connection. An appraiser built on poe.ninja's ladder could not
+read it from the app, and GGG's ladder API is for server-side apps only, so
+the idea is scrapped without the correlation test (`docs/ITEM-PRICING-TEST.md`).
+
+Build links: when a site refuses a program (HTTP 401, 403, 429, 503) the error
+now says so and tells the player to paste the site's Path of Building code
+instead, rather than showing an HTTP status; a 404 says the link has no build.
+
 ## 2026-11-29: `doctor unique`, and the item pricing test plan
 
 `doctor unique "<name>"` prints a unique's text from Path of Building's data

@@ -1,5 +1,16 @@
 # Item pricing test (run on the player's PC)
 
+**Outcome (2026-11-29): not run; idea scrapped.** A first check on the
+player's PC (Windows PowerShell, their home connection) got HTTP 403 from
+poe.ninja for both its builds and economy pages: poe.ninja does not serve
+programs. A rare-item appraiser would have to read poe.ninja's builds from
+inside the app on every use, which poe.ninja refuses, and getting round it
+(posing as a browser) is against the site's wishes and would break without
+warning. GGG's own ladder API needs a server-side app with a `service:`
+scope, not a desktop tool. With no lasting data source the product cannot
+exist, so the correlation test below was not worth running. Kept for the
+record.
+
 **Question.** Does Path of Building measure what an item is worth on the
 market? If an item's measured value to the builds people play tracks its
 price, the same measure can price rares, which have no price list. If not,

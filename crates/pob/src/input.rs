@@ -34,7 +34,7 @@ pub fn read_build(input: &str) -> Result<String> {
         let code = agent
             .get(&url)
             .call()
-            .map_err(|e| Error::Download(format!("{url}: {e}")))?
+            .map_err(|e| download_error(input, &url, &e))?
             .into_body()
             .read_to_string()
             .map_err(|e| Error::Download(format!("{url}: {e}")))?;
@@ -58,6 +58,26 @@ pub fn read_build(input: &str) -> Result<String> {
         Ok(trimmed.to_owned())
     } else {
         crate::code::decode(trimmed)
+    }
+}
+
+/// A failed download, said plainly: a site that refuses or limits programs
+/// gets the way round (its own export), not an HTTP status.
+fn download_error(link: &str, url: &str, error: &ureq::Error) -> Error {
+    let site = link
+        .trim_start_matches("https://")
+        .split('/')
+        .next()
+        .unwrap_or(link);
+    match error {
+        ureq::Error::StatusCode(code @ (401 | 403 | 429 | 503)) => Error::Download(format!(
+            "{site} refused to send the build to this program (HTTP {code}). Open the link in your browser, \
+             copy its Path of Building code (its PoB export or copy button) and paste the code here instead."
+        )),
+        ureq::Error::StatusCode(404) => Error::Download(format!(
+            "{site} has no build at this link. Check the link, or paste the Path of Building code instead."
+        )),
+        other => Error::Download(format!("{url}: {other}")),
     }
 }
 
@@ -107,5 +127,24 @@ mod tests {
         let xml = "<PathOfBuilding2><Build/></PathOfBuilding2>";
         assert_eq!(read_build(xml).unwrap(), xml);
         assert_eq!(read_build(&crate::code::encode(xml)).unwrap(), xml);
+    }
+
+    #[test]
+    fn refusals_say_what_to_do() {
+        let refused = download_error(
+            "https://poe.ninja/poe2/pob/abc",
+            "https://poe.ninja/poe2/pob/raw/abc",
+            &ureq::Error::StatusCode(403),
+        )
+        .to_string();
+        assert!(refused.contains("poe.ninja refused"), "{refused}");
+        assert!(refused.contains("paste the code"), "{refused}");
+        let missing = download_error(
+            "https://pobb.in/x",
+            "https://pobb.in/pob/x",
+            &ureq::Error::StatusCode(404),
+        )
+        .to_string();
+        assert!(missing.contains("pobb.in has no build"), "{missing}");
     }
 }
