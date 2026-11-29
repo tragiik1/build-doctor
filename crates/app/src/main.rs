@@ -9,6 +9,7 @@
 mod icons;
 mod key;
 mod library;
+mod overlay;
 mod pob_builds;
 mod update;
 
@@ -25,7 +26,7 @@ use pob::{DataDir, Pool};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-struct AppState {
+pub(crate) struct AppState {
     data: DataDir,
     /// Builds kept from earlier sessions.
     library: library::Library,
@@ -35,6 +36,8 @@ struct AppState {
     /// opening one again (or reloading an unchanged file) is instant. PoB's
     /// results for a build are deterministic.
     cache: Mutex<Vec<(String, Cached)>>,
+    /// Whether the in-game overlay checks copied items.
+    overlay_on: AtomicBool,
     pool: Mutex<Option<Arc<Pool>>>,
     /// The loaded build, as the user gave it.
     build: Mutex<Option<String>>,
@@ -233,6 +236,49 @@ async fn item_icons(
         Ok(out)
     })
     .await
+}
+
+/// Turns the in-game overlay's item checks on or off.
+#[tauri::command]
+fn set_overlay(state: State<'_, AppState>, on: bool) {
+    state.overlay_on.store(on, Ordering::SeqCst);
+}
+
+/// What the overlay's build card shows: the open build's overview, the
+/// coach's plan when the diagnosis is in, and the resistances below their
+/// maximum (by element), from the diagnosis.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OverlayBuild {
+    overview: Overview,
+    brief: Option<Brief>,
+    below_max: Vec<String>,
+}
+
+#[tauri::command]
+fn overlay_build(state: State<'_, AppState>) -> CommandResult<Option<OverlayBuild>> {
+    let r = state.results.lock().map_err(|e| e.to_string())?;
+    let Some(overview) = r.overview.clone() else {
+        return Ok(None);
+    };
+    let below_max = r
+        .diagnosis
+        .iter()
+        .flat_map(|d| &d.findings)
+        .filter_map(|f| {
+            f.title
+                .split_once(" resistance ")
+                .map(|(e, _)| e.to_owned())
+        })
+        .collect();
+    Ok(Some(OverlayBuild {
+        brief: r
+            .diagnosis
+            .as_ref()
+            .map(|d| analysis::brief(&overview, d, r.realistic.as_ref())),
+        overview,
+        below_max,
+    }))
 }
 
 /// The builds kept from earlier, last opened first.
@@ -656,7 +702,7 @@ fn cancel_plan(state: State<'_, AppState>) {
 /// The warm engine pool, started on first use with one engine per core, at
 /// most 4: each holds PoB's game data (roughly 300 MB), and the app runs
 /// next to the game.
-fn pool(state: &AppState) -> CommandResult<Arc<Pool>> {
+pub(crate) fn pool(state: &AppState) -> CommandResult<Arc<Pool>> {
     let mut slot = state.pool.lock().map_err(|e| e.to_string())?;
     if let Some(pool) = slot.as_ref() {
         return Ok(Arc::clone(pool));
@@ -682,7 +728,7 @@ fn engines(threads: usize) -> usize {
     }
 }
 
-fn build(state: &AppState) -> CommandResult<String> {
+pub(crate) fn build(state: &AppState) -> CommandResult<String> {
     state
         .build
         .lock()
@@ -719,6 +765,7 @@ fn main() {
             library: library::Library::new(data.root()),
             icons: Arc::new(icons::Icons::new(data.root())),
             cache: Mutex::new(Vec::new()),
+            overlay_on: AtomicBool::new(true),
             data,
             pool: Mutex::new(None),
             build: Mutex::new(None),
@@ -730,9 +777,25 @@ fn main() {
             stop_answer: Arc::new(AtomicBool::new(false)),
         })
         .plugin(tauri_plugin_opener::init())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_shortcut(overlay::HOTKEY)
+                .expect("the overlay hotkey is valid")
+                .with_handler(|app, _, event| {
+                    if event.state() == tauri_plugin_global_shortcut::ShortcutState::Pressed {
+                        let _ = app.emit_to(overlay::LABEL, "overlay-toggle", ());
+                    }
+                })
+                .build(),
+        )
+        // The in-game overlay, and the clipboard it listens to.
         // Start Path of Building's engines while the home screen shows, so
         // the first build opens without their start-up.
         .setup(|app| {
+            if let Err(err) = overlay::create(app.handle()) {
+                eprintln!("The in-game overlay could not open: {err}");
+            }
+            overlay::watch_clipboard(app.handle().clone());
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 let state = handle.state::<AppState>();
@@ -753,6 +816,8 @@ fn main() {
             open_pob_build,
             pob_build_saved,
             item_icons,
+            set_overlay,
+            overlay_build,
             forget_build,
             diagnose,
             check_item,

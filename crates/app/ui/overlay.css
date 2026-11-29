@@ -1,0 +1,102 @@
+/* The in-game overlay: small cards over the game, readable at a glance on
+   any scene behind them. Same palette as the app. */
+
+:root {
+  --card: rgba(15, 16, 19, 0.94);
+  --line: rgba(255, 255, 255, 0.08);
+  --text: #ececee;
+  --text-2: #a5abb4;
+  --text-3: #6f7681;
+  --accent: #c9a35d;
+  --pos: #6fc59b;
+  --neg: #e57b7c;
+  --warn: #d8b45e;
+  --normal: #d9dbde;
+  --magic: #8f8fff;
+  --rare: #ece27a;
+  --unique: #d07a3c;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+body {
+  font: 13px/1.45 "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif;
+  font-feature-settings: "tnum" 1;
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+#overlay { display: flex; flex-direction: column; gap: 8px; padding: 2px; }
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+  padding: 12px 14px;
+  animation: enter 160ms ease-out both;
+}
+@keyframes enter { from { opacity: 0; transform: translateY(-4px); } }
+
+.muted { color: var(--text-2); }
+.faint { color: var(--text-3); }
+.pos { color: var(--pos); }
+.neg { color: var(--neg); }
+.warn { color: var(--warn); }
+.rarity-normal { color: var(--normal); }
+.rarity-magic { color: var(--magic); }
+.rarity-rare { color: var(--rare); }
+.rarity-unique { color: var(--unique); }
+
+/* ------------------------------------------------------------ item */
+
+.top { display: flex; align-items: center; gap: 12px; }
+.icon {
+  width: 44px; height: 44px; flex: none; display: grid; place-items: center;
+  border-radius: 6px; border: 1px solid var(--line); background: rgba(0, 0, 0, 0.25);
+}
+.icon img { max-width: 40px; max-height: 40px; object-fit: contain; }
+.name { font-weight: 600; font-size: 14px; line-height: 1.3; }
+.sub { color: var(--text-2); font-size: 12px; }
+.name, .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top > div { min-width: 0; }
+
+.slot { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.slot-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.slot-head .where { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-2); }
+.slot-head .where b { color: var(--text); font-weight: 600; }
+.verdict { font-weight: 600; white-space: nowrap; }
+.deltas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 6px; }
+.delta { display: flex; flex-direction: column; }
+.delta span { color: var(--text-3); font-size: 11px; }
+.delta b { font-weight: 600; font-size: 14px; }
+.note { margin-top: 10px; color: var(--text-3); font-size: 12px; }
+.note .warn { color: var(--warn); }
+
+.working { margin-top: 12px; display: flex; align-items: center; gap: 10px; color: var(--text-2); font-size: 12px; }
+.spinner { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, 0.1); border-top-color: var(--accent); animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ------------------------------------------------------------ build */
+
+.build-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.title { font-weight: 600; font-size: 15px; line-height: 1.25; }
+.key { color: var(--text-3); font-size: 11px; white-space: nowrap; padding-top: 2px; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.stat span { display: block; color: var(--text-3); font-size: 11px; }
+.stat b { font-weight: 600; font-size: 16px; }
+.stat i { font-style: normal; color: var(--text-2); font-size: 11px; margin-left: 3px; }
+.res { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.res div span { display: block; color: var(--text-3); font-size: 11px; }
+.res div b { font-weight: 600; }
+.next { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.next ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.next li { display: grid; grid-template-columns: 16px 1fr; gap: 6px; }
+.next li span:first-child { color: var(--text-3); }
+.label { color: var(--text-3); font-size: 11px; margin-bottom: 6px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; }
+}

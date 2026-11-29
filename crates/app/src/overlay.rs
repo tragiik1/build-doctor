@@ -1,0 +1,192 @@
+//! The in-game overlay: a window of its own over Path of Exile 2 (in windowed
+//! fullscreen), click-through and never focused, so the game keeps every key
+//! and click. It does not touch the game: it reacts when the player copies an
+//! item with the game's own Ctrl+C (the clipboard tells it), and to its own
+//! hotkey. Nothing is sent to the game and nothing is read from it.
+
+use std::sync::atomic::Ordering;
+
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+
+use crate::AppState;
+
+pub const LABEL: &str = "overlay";
+/// Shows or hides the build card (and dismisses an item card).
+pub const HOTKEY: &str = "CommandOrControl+Shift+D";
+
+/// The overlay's size, in logical pixels, and its gap from the screen's
+/// right edge and top (below the game's minimap).
+const WIDTH: f64 = 360.0;
+const HEIGHT: f64 = 720.0;
+const RIGHT: f64 = 24.0;
+const TOP: f64 = 300.0;
+
+/// Opens the overlay window on the primary monitor. It is always shown and
+/// draws nothing until there is something to show, so it never has to be
+/// shown again (showing a window can take focus from the game).
+pub fn create(app: &AppHandle) -> tauri::Result<()> {
+    let (x, y) = match app.primary_monitor()? {
+        Some(m) => {
+            let scale = m.scale_factor();
+            let size = m.size().to_logical::<f64>(scale);
+            let origin = m.position().to_logical::<f64>(scale);
+            (origin.x + size.width - WIDTH - RIGHT, origin.y + TOP)
+        }
+        None => (0.0, TOP),
+    };
+    let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("overlay.html".into()))
+        .title("Build Doctor overlay")
+        .inner_size(WIDTH, HEIGHT)
+        .position(x, y)
+        .transparent(true)
+        .decorations(false)
+        .shadow(false)
+        .resizable(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .focused(false)
+        .focusable(false)
+        .visible(true)
+        .build()?;
+    window.set_ignore_cursor_events(true)?;
+    Ok(())
+}
+
+/// What the overlay is told about a copied item.
+#[derive(Clone, Serialize)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum ItemEvent {
+    /// Being checked: the item's name and rarity as the game wrote them,
+    /// and its text (for the main window's Check an item page).
+    Checking {
+        name: String,
+        rarity: String,
+        text: String,
+    },
+    Done {
+        check: analysis::ItemCheck,
+    },
+    Failed {
+        name: String,
+        rarity: String,
+        error: String,
+    },
+}
+
+/// Whether `text` is an item copied from Path of Exile 2: its first line
+/// is the item class, and a separator follows the name lines.
+pub fn is_item(text: &str) -> bool {
+    let text = text.trim_start();
+    text.starts_with("Item Class:") && text.contains("--------")
+}
+
+/// The name and rarity lines of a copied item: "Rarity: Rare" then the
+/// name (and the base, for rare and unique items).
+pub fn name_of(text: &str) -> (String, String) {
+    let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
+    let mut rarity = String::new();
+    for line in lines.by_ref() {
+        if let Some(r) = line.strip_prefix("Rarity:") {
+            rarity = r.trim().to_owned();
+            break;
+        }
+    }
+    let name: Vec<&str> = lines.take_while(|l| !l.starts_with("--------")).collect();
+    (name.join(", "), rarity)
+}
+
+/// Checks an item the player copied, when the overlay is on and a build is
+/// open, telling the overlay and the main window as it goes.
+pub fn on_copied(app: &AppHandle, text: String) {
+    let state = app.state::<AppState>();
+    if !state.overlay_on.load(Ordering::SeqCst) || !is_item(&text) {
+        return;
+    }
+    let (name, rarity) = name_of(&text);
+    let send = |event: ItemEvent| {
+        let _ = app.emit("overlay-item", event);
+    };
+    let (Ok(pool), Ok(xml)) = (crate::pool(&state), crate::build(&state)) else {
+        send(ItemEvent::Failed {
+            name,
+            rarity,
+            error: "Open a build in Build Doctor to check items against it.".into(),
+        });
+        return;
+    };
+    send(ItemEvent::Checking {
+        name: name.clone(),
+        rarity: rarity.clone(),
+        text: text.clone(),
+    });
+    match analysis::item_check(&pool, &xml, &text) {
+        Ok(check) => send(ItemEvent::Done { check }),
+        Err(err) => send(ItemEvent::Failed {
+            name,
+            rarity,
+            error: err.to_string(),
+        }),
+    }
+}
+
+/// Watches the clipboard on a thread of its own for as long as the app runs.
+/// The system says when it changes (no polling); the text is read then.
+pub fn watch_clipboard(app: AppHandle) {
+    struct Handler {
+        app: AppHandle,
+        last: String,
+    }
+    impl clipboard_master::ClipboardHandler for Handler {
+        fn on_clipboard_change(&mut self) -> clipboard_master::CallbackResult {
+            let text = arboard::Clipboard::new()
+                .and_then(|mut c| c.get_text())
+                .unwrap_or_default();
+            // The same text again (some tools rewrite the clipboard) is not a
+            // new copy.
+            if text != self.last && is_item(&text) {
+                self.last.clone_from(&text);
+                let app = self.app.clone();
+                std::thread::spawn(move || on_copied(&app, text));
+            }
+            clipboard_master::CallbackResult::Next
+        }
+
+        fn on_clipboard_error(&mut self, _: std::io::Error) -> clipboard_master::CallbackResult {
+            clipboard_master::CallbackResult::Next
+        }
+    }
+    std::thread::spawn(move || {
+        match clipboard_master::Master::new(Handler {
+            app,
+            last: String::new(),
+        }) {
+            Ok(mut master) => {
+                if let Err(err) = master.run() {
+                    eprintln!("The overlay stopped watching the clipboard: {err}");
+                }
+            }
+            Err(err) => eprintln!("The overlay cannot watch the clipboard: {err}"),
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const RING: &str = "Item Class: Rings\r\nRarity: Rare\r\nGhoul Hold\r\nGold Ring\r\n--------\r\nRequires: Level 40\r\n--------\r\n+12% to Fire Resistance\r\n";
+
+    #[test]
+    fn knows_a_copied_item_and_its_name() {
+        assert!(is_item(RING));
+        assert!(!is_item("Item Class: but no separator"));
+        assert!(!is_item("https://pobb.in/abc"));
+        assert_eq!(
+            name_of(RING),
+            ("Ghoul Hold, Gold Ring".into(), "Rare".into())
+        );
+        let magic = "Item Class: Rings\nRarity: Magic\nSapphire Ring of the Seal\n--------\n";
+        assert_eq!(name_of(magic).0, "Sapphire Ring of the Seal");
+    }
+}

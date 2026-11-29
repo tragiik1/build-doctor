@@ -499,6 +499,23 @@ textarea.paste.ask-input { height: auto; min-height: 64px; font: 13.5px/1.5 var(
 .key-form { display: flex; align-items: center; gap: 12px; }
 .key-form .input { width: 320px; }
 
+/* ------------------------------------------------------------ overlay page */
+
+.overlay-panel { margin-bottom: 26px; }
+.overlay-row { display: flex; justify-content: space-between; align-items: center; gap: 24px; padding: 16px 20px; border-top: 1px solid var(--border); }
+.overlay-row:first-child { border-top: 0; }
+.overlay-row strong { font-weight: 600; }
+.overlay-row .muted { margin-top: 2px; max-width: 640px; }
+.switch { all: unset; cursor: pointer; flex: none; position: relative; width: 36px; height: 20px; border-radius: 10px; background: var(--surface-3); border: 1px solid var(--border-strong); transition: background 140ms, border-color 140ms; }
+.switch i { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-2); transition: transform 160ms var(--ease), background 140ms; }
+.switch.on { background: var(--accent); border-color: var(--accent); }
+.switch.on i { transform: translateX(16px); background: var(--accent-ink); }
+.overlay-steps { list-style: none; margin: 0 0 16px; padding: 0; }
+.overlay-steps li { display: grid; grid-template-columns: 28px 1fr; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--border); }
+.overlay-steps li:first-child { border-top: 0; }
+.overlay-steps li > span { color: var(--text-3); font-weight: 600; }
+.overlay-steps strong { font-weight: 600; }
+
 /* ------------------------------------------------------------ home */
 
 .home {

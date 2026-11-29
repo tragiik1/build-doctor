@@ -38,6 +38,7 @@ const state = {
   changes: null,         // after a reload: { before: overview } to compare with
 
   homeFilter: "",
+  overlayOn: loadOverlayOn(),  // the in-game overlay checks copied items
   homeAll: false,        // list every build, not the first HOME_ROWS
   market: {
     mode: null,          // "now" | "start"
@@ -109,6 +110,17 @@ function saveTrade() {
 }
 
 // ---------------------------------------------------------------- actions
+
+function loadOverlayOn() {
+  try { return localStorage.getItem("overlay") !== "off"; } catch { return true; }
+}
+
+function setOverlayOn(on) {
+  state.overlayOn = on;
+  try { localStorage.setItem("overlay", on ? "on" : "off"); } catch { /* the choice lasts this session */ }
+  invoke("set_overlay", { on }).catch(() => {});
+  render();
+}
 
 function loadModel() {
   try { return localStorage.getItem("coach-model") || "claude-opus-5-5"; } catch { return "claude-opus-5-5"; }
@@ -462,8 +474,11 @@ async function loadIcons(names) {
   render();
 }
 
-function iconImg(name) {
+// The art in its frame. `keepFrame` keeps an empty frame where there is no
+// art (the gear grid, so cards line up); elsewhere nothing is drawn.
+function iconImg(name, keepFrame = true) {
   const src = icons[name];
+  if (src === null && !keepFrame) return "";
   return `<span class="item-icon ${src === undefined ? "loading" : ""}">${src ? `<img src="${src}" alt="">` : ""}</span>`;
 }
 
@@ -612,6 +627,18 @@ function resetBuild() {
   render();
 }
 
+// An item copied in game: its check, from the overlay's run, fills Check an
+// item here as well.
+listen("overlay-item", (event) => {
+  const it = event.payload;
+  if (it.status === "checking") state.itemText = it.text.replace(/\r\n/g, "\n").trim();
+  if (it.status === "done") {
+    state.itemCheck = it.check;
+    loadIcons([checkedIconName(it.check)]);
+  }
+  if (state.view === "item") render();
+});
+
 listen("install-progress", (event) => {
   const p = event.payload;
   if (!state.busy) return;
@@ -650,7 +677,7 @@ function phaseShare(phase) {
 
 function render() {
   const root = document.getElementById("app");
-  const home = !state.overview && state.view !== "market" && state.view !== "ask";
+  const home = !state.overview && !["market", "ask", "overlay"].includes(state.view);
   const html = home
     ? renderStart()
     : `<div class="shell" data-key="shell">${renderRail()}<main class="main"><div class="page" data-key="${esc(state.view)}-${state.loadSeq}">${renderView()}</div></main></div>`;
@@ -849,6 +876,7 @@ function renderRail() {
         <span class="nav-mark" data-measured aria-hidden="true"></span>
         <button class="${state.view === "ask" ? "active" : ""}" data-view="ask" title="Questions about items, gems, mechanics and the market"><span>Ask the coach</span><small>${state.ask.working ? "…" : ""}</small></button>
         <button class="${state.view === "market" ? "active" : ""}" data-view="market" title="What to sell, hold and buy on each day of a league"><span>Market timing</span><small></small></button>
+        <button class="${state.view === "overlay" ? "active" : ""}" data-view="overlay" title="Item checks and your build over the game"><span>In-game overlay</span><small>${state.overlayOn ? "" : "off"}</small></button>
       </nav>
       <div class="rail-foot">
         ${renderUpdate()}
@@ -871,6 +899,7 @@ function renderRail() {
   const tools = [
     ["ask", "Ask the coach", "Questions answered with Path of Building and cited sources", state.ask.working ? "…" : ""],
     ["market", "Market timing", "What to sell, hold and buy on each day of a league", ""],
+    ["overlay", "In-game overlay", "Item checks and your build over the game", state.overlayOn ? "" : "off"],
   ];
   const navItems = (items) => items.map(([id, label, hint, note]) => `<button class="${state.view === id ? "active" : ""}" data-view="${id}" title="${esc(hint)}"><span>${label}</span><small>${esc(note)}</small></button>`).join("");
   return `
@@ -901,7 +930,7 @@ function renderRail() {
     </aside>`;
 }
 
-const PAGES = { brief: "Your build", ask: "Ask the coach", market: "Market timing", diagnosis: "Diagnosis", gear: "Gear upgrades", item: "Check an item", plan: "Passive tree plan", realistic: "Realistic numbers", stats: "Stats" };
+const PAGES = { brief: "Your build", ask: "Ask the coach", market: "Market timing", overlay: "In-game overlay", diagnosis: "Diagnosis", gear: "Gear upgrades", item: "Check an item", plan: "Passive tree plan", realistic: "Realistic numbers", stats: "Stats" };
 
 function renderView() {
   const here = !state.busy || state.busy.view === state.view;
@@ -925,6 +954,7 @@ function pageView(elsewhere, busy, error) {
   if (state.view === "brief") return elsewhere + renderBrief() + error;
   if (state.view === "ask") return elsewhere + renderAsk() + error;
   if (state.view === "market") return elsewhere + renderMarket() + error;
+  if (state.view === "overlay") return elsewhere + renderOverlay() + error;
   return elsewhere + renderDiagnosisPage() + error;
 }
 
@@ -1023,6 +1053,33 @@ function renderChanges() {
     <div class="panel-head"><h2>What changed since the last version</h2><span class="meta">${identity.length ? esc(identity.join(" · ")) + " · " : ""}<button class="link" data-action="hide-changes">Hide</button></span></div>
     <div class="panel-body">${body}</div>
   </div>`;
+}
+
+// The in-game overlay: what it does, how to use it, and its switch.
+function renderOverlay() {
+  const on = state.overlayOn;
+  return `
+    <div class="page-head"><div>
+      <h1>In-game overlay</h1>
+      <p>Item checks and your build card over Path of Exile 2.</p>
+    </div></div>
+    <div class="panel overlay-panel">
+      <div class="overlay-row">
+        <div><strong>Check items I copy in game</strong><div class="muted">Hover an item and press Ctrl+C. Path of Building tries it in every slot it fits on your open build, and the verdict shows at the top right of the screen.</div></div>
+        <button class="switch ${on ? "on" : ""}" data-action="overlay-switch" role="switch" aria-checked="${on}" title="${on ? "Turn off" : "Turn on"}"><i></i></button>
+      </div>
+      <div class="overlay-row">
+        <div><strong>Build card</strong><div class="muted">Ctrl+Shift+D shows or hides your build's key numbers, resistances and next steps. Pressed while an item verdict shows, it dismisses that first.</div></div>
+        <button class="btn small" data-action="overlay-preview">Show it now</button>
+      </div>
+    </div>
+    <div class="section-head"><h2>Setting it up</h2></div>
+    <ol class="panel overlay-steps">
+      <li><span>1</span><div>Run Path of Exile 2 in <strong>Windowed Fullscreen</strong> (Options, Graphics, Display Mode). Nothing can draw over exclusive fullscreen.</div></li>
+      <li><span>2</span><div>Keep Build Doctor open, with the build you play.</div></li>
+      <li><span>3</span><div>Copy an item in game with <strong>Ctrl+C</strong>. The result also lands on Check an item here.</div></li>
+    </ol>
+    <p class="note">The overlay never touches the game: it sends no keys, reads no memory and takes no clicks or focus. It reads only item text you copy yourself, with the game's own Ctrl+C.</p>`;
 }
 
 // Market timing: what currencies did from this day of past leagues on.
@@ -1512,7 +1569,7 @@ function renderItem() {
       </div>
     </div>`;
   }).join("");
-  return head + `<div class="item-head">${iconImg(checkedIconName(c))}<div class="item-name ${rarityClass(c.rarity)}">${esc(c.item)}</div></div>` + unread + `<div class="stack">${slots}</div>`;
+  return head + `<div class="item-head">${iconImg(checkedIconName(c), false)}<div class="item-name ${rarityClass(c.rarity)}">${esc(c.item)}</div></div>` + unread + `<div class="stack">${slots}</div>`;
 }
 
 function renderDiagnosis() {
@@ -1806,6 +1863,8 @@ document.addEventListener("click", async (event) => {
     case "reload": return openPob(state.source.path);
     case "home-all": state.homeAll = true; render(); return;
     case "hide-changes": state.changes = null; render(); return;
+    case "overlay-switch": setOverlayOn(!state.overlayOn); return;
+    case "overlay-preview": window.__TAURI__.event.emitTo("overlay", "overlay-toggle"); return;
     case "example": return loadExample();
     case "ask": return askQuestion(document.getElementById("ask-input")?.value ?? "");
     case "stop-answer":
@@ -1917,6 +1976,7 @@ setInterval(checkSavedAgain, 5000);
 
 refreshEngine().catch((err) => { state.error = String(err); render(); });
 refreshAsk().catch(() => {});
+invoke("set_overlay", { on: state.overlayOn }).catch(() => {});
 refreshSaved();
 checkForUpdate().catch(() => {});
 render();

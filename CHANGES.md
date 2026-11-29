@@ -3,6 +3,47 @@
 Running log so any session can pick up where the last stopped.
 Newest first.
 
+## 2026-11-29: In-game overlay
+
+**Asked:** use the app as an overlay in game; only the most useful things;
+really clean.
+
+**Rules first.** GGG has never approved any tool; its line, relayed by
+support, is that programs may not interact with the game client, and that
+tools doing more than one action per keypress are not allowed; tools
+entirely external to the game are tolerated. So the overlay is entirely
+external: it sends no keys (the popular trade overlays press Ctrl+C for
+you; this one does not), reads no memory, and is a window of its own,
+click-through and never focusable. It reacts to the clipboard when the
+player presses the game's own Ctrl+C on an item, and to its own hotkey.
+
+What it shows, and nothing else:
+- **Item verdict.** Copy an item and a card appears at the top right: the
+  item (name in its rarity colour, its art), then for each slot it fits on
+  the open build, what it would replace, a one-word verdict (Upgrade,
+  Downgrade, Trade-off, No change) and the change in DPS, Total EHP and
+  smallest max hit, all from PoB's item check (the same as Check an item,
+  which receives the result too). It stays 15 s.
+- **Build card**, Ctrl+Shift+D: Full DPS, Total EHP, smallest max hit and
+  its type, the four resistances (amber when below the maximum, from the
+  diagnosis), and the plan's next three steps.
+
+How: a second Tauri window (transparent, undecorated, always on top, no
+taskbar entry, focusable false, cursor events ignored) on the primary
+monitor, always shown and empty until there is something to show (so it
+never has to be shown again, which can take focus). The clipboard is
+watched with the system's change notifications (`clipboard-master`;
+Windows' clipboard listener, no polling); only text that starts with
+"Item Class:" and has the item separator counts. The hotkey uses Tauri's
+global-shortcut plugin. A page in the app, In-game overlay, explains the
+setup (Windowed Fullscreen) and switches item checks off.
+
+Checked on Linux under a virtual display, with a helper putting item text
+on the clipboard as the game does: the checking card, then the verdicts
+(a rare ring: Ring 2 Downgrade, DPS −7.3%, EHP −22.4%; Ring 1 Trade-off),
+the build card on the hotkey, the result on Check an item. Not yet seen
+over the game on Windows.
+
 ## 2026-11-29: Code audit: what AI-written code is known for, checked
 
 **Asked:** people say AI code is full of issues; investigate ours, refine,

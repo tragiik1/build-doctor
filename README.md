@@ -50,6 +50,14 @@ everything on a level 94 Shaman without a build of your own. For each build:
   Manager), and each answer shows what it cost. With no build open it
   still answers questions about items, gems, mechanics and the market; it
   just cannot calculate a build.
+- **In-game overlay**: copy an item in game with the game's own Ctrl+C
+  and a card at the top right says, for each slot it fits, whether it is
+  an upgrade for your open build (DPS, Total EHP and smallest max hit, as
+  PoB calculates them). Ctrl+Shift+D shows your build card: key numbers,
+  resistances and the next three steps. Run the game in Windowed
+  Fullscreen. The overlay never touches the game: it sends no keys, reads
+  no memory, takes no clicks or focus, and reads only item text you copy.
+  It can be switched off on its page.
 - **Market timing** (no build needed): what to sell, hold and buy on each
   day of a league. From GGG's public record of every Currency Exchange
   trade, it shows today's prices (volume-weighted over the last hours of
