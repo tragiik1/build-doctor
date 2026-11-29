@@ -111,13 +111,10 @@ async fn open_saved(state: State<'_, AppState>, id: String) -> CommandResult<Ove
     open_xml(&state, xml, true).await
 }
 
-/// The example build: a level 94 Snap Shaman from maxroll's Build of the
-/// Week, which PoB 0.23.1 reproduces exactly. Not kept with the player's
-/// builds.
+/// The example build ([`EXAMPLE`]), not kept with the player's builds.
 #[tauri::command]
 async fn load_example(state: State<'_, AppState>) -> CommandResult<Overview> {
-    let xml = include_str!("../../../fixtures/builds/maxroll_gd79010q.xml").to_owned();
-    open_xml(&state, xml, false).await
+    open_xml(&state, EXAMPLE.to_owned(), false).await
 }
 
 /// The builds saved in Path of Building's own folder, last saved first.
@@ -130,10 +127,29 @@ async fn pob_builds() -> CommandResult<pob_builds::PobFolder> {
 /// Read fresh each time, so a build edited in Path of Building is current;
 /// not copied to the kept builds, since the file is already the player's.
 #[tauri::command]
-async fn open_pob_build(state: State<'_, AppState>, path: String) -> CommandResult<Overview> {
+async fn open_pob_build(state: State<'_, AppState>, path: String) -> CommandResult<PobOpened> {
     let dir = pob_builds::folder().ok_or("Path of Building's builds folder was not found.")?;
-    let xml = blocking(move || Ok(pob_builds::read(&dir, &path)?)).await?;
-    open_xml(&state, xml, false).await
+    let (xml, saved) = blocking(move || Ok(pob_builds::read(&dir, &path)?)).await?;
+    Ok(PobOpened {
+        overview: open_xml(&state, xml, false).await?,
+        saved,
+    })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PobOpened {
+    overview: Overview,
+    /// Unix time the file was last saved, to notice a later save.
+    saved: u64,
+}
+
+/// When a build in Path of Building's folder was last saved: the app asks
+/// when it gets focus, to offer a reload after the player saved in PoB.
+#[tauri::command]
+async fn pob_build_saved(path: String) -> CommandResult<u64> {
+    let dir = pob_builds::folder().ok_or("Path of Building's builds folder was not found.")?;
+    blocking(move || Ok(pob_builds::saved(&dir, &path)?)).await
 }
 
 /// The builds kept from earlier, last opened first.
@@ -372,15 +388,25 @@ enum AskProgress {
     Step(String),
 }
 
-/// Asks the AI coach about the loaded build. The conversation starts from
-/// the build's PoB results (computing the diagnosis if it is not in yet)
-/// and continues until another build is loaded or a new one is started.
+/// The example build: a level 94 Snap Shaman from maxroll's Build of the
+/// Week, which PoB 0.23.1 reproduces exactly.
+const EXAMPLE: &str = include_str!("../../../fixtures/builds/maxroll_gd79010q.xml");
+
+/// The conversation key for questions asked with no build open.
+const NO_BUILD: u64 = u64::MAX;
+
+/// Asks the AI coach. With a build open (`general` false) the conversation
+/// starts from the build's PoB results (computing the diagnosis if it is not
+/// in yet) and continues until another build is loaded or a new one is
+/// started. With none, it answers from PoB's game data, the market and the
+/// allowed sites, and cannot calculate a build.
 #[tauri::command]
 async fn ask(
     app: AppHandle,
     state: State<'_, AppState>,
     question: String,
     model: String,
+    general: bool,
 ) -> CommandResult<Answer> {
     let question = question.trim().to_owned();
     if question.is_empty() {
@@ -390,13 +416,18 @@ async fn ask(
         return Err(format!("Unknown model {model}."));
     }
     let (api_key, _) = key::get().ok_or("Add your Anthropic API key first.")?;
-    let load = state.loads.load(Ordering::SeqCst);
-    let (pool, xml) = (pool(&state)?, build(&state)?);
-    let (overview, diagnosis, realistic) = {
+    let pool = pool(&state)?;
+    let (load, xml, results) = if general {
+        (NO_BUILD, EXAMPLE.to_owned(), None)
+    } else {
         let r = state.results.lock().map_err(|e| e.to_string())?;
-        (r.overview.clone(), r.diagnosis.clone(), r.realistic.clone())
+        let overview = r.overview.clone().ok_or("Load a build first.")?;
+        (
+            state.loads.load(Ordering::SeqCst),
+            build(&state)?,
+            Some((overview, r.diagnosis.clone(), r.realistic.clone())),
+        )
     };
-    let overview = overview.ok_or("Load a build first.")?;
     let conversation = Arc::clone(&state.conversation);
     let market_cache = state.data.root().join("market");
     let stop = Arc::clone(&state.stop_answer);
@@ -409,20 +440,26 @@ async fn ask(
             pool: &pool,
             xml: &xml,
             market_cache: Some(&market_cache),
+            player_build: results.is_some(),
         };
         if slot.as_ref().is_none_or(|(l, _)| *l != load) {
-            let diagnosis = match diagnosis {
-                Some(d) => d,
-                None => analysis::diagnose(&pool, &xml)?,
+            let context = match results {
+                None => assistant::general_context(bench),
+                Some((overview, diagnosis, realistic)) => {
+                    let diagnosis = match diagnosis {
+                        Some(d) => d,
+                        None => analysis::diagnose(&pool, &xml)?,
+                    };
+                    let brief = analysis::brief(&overview, &diagnosis, realistic.as_ref());
+                    assistant::build_context(
+                        bench,
+                        &overview,
+                        Some(&diagnosis),
+                        Some(&brief),
+                        realistic.as_ref(),
+                    )?
+                }
             };
-            let brief = analysis::brief(&overview, &diagnosis, realistic.as_ref());
-            let context = assistant::build_context(
-                bench,
-                &overview,
-                Some(&diagnosis),
-                Some(&brief),
-                realistic.as_ref(),
-            )?;
             *slot = Some((load, Conversation::new(context)));
         }
         let (_, conversation) = slot.as_mut().expect("set above");
@@ -574,6 +611,7 @@ fn main() {
             saved_builds,
             pob_builds,
             open_pob_build,
+            pob_build_saved,
             forget_build,
             diagnose,
             check_item,

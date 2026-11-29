@@ -31,6 +31,7 @@ pub fn run(
         pool,
         xml,
         market_cache: Some(market_cache),
+        player_build: true,
     };
     let context = assistant::build_context(bench, &overview, Some(&diagnosis), Some(&brief), None)?;
     let mut conversation = Conversation::new(context);

@@ -104,6 +104,18 @@ pub fn context(
     out
 }
 
+/// The conversation's start when no build is open: general questions about
+/// the game, its items and gems, and the market.
+pub fn general_context(pob_version: &str, today: &str) -> String {
+    format!(
+        "No build is open (today is {today}): the player is asking without one. Path of Building \
+         {pob_version}'s game data still answers through find_unique and gem_info, the market \
+         tool and web search work, and the tools that calculate a build (what_if_modifiers, \
+         get_stats, equip_item, slot_values) do not. Do not invent the player's numbers; when an \
+         answer depends on their build, say that opening it in Build Doctor lets you measure it."
+    )
+}
+
 /// The first message of a conversation: the build data, then the question.
 pub fn first_message(context: &str, question: &str) -> Value {
     json!({
@@ -118,6 +130,13 @@ pub fn first_message(context: &str, question: &str) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn general_context_says_no_build_is_open() {
+        let text = general_context("0.23.1", "2026-11-29");
+        assert!(text.starts_with("No build is open (today is 2026-11-29)"));
+        assert!(text.contains("find_unique and gem_info"));
+    }
 
     #[test]
     fn context_wraps_each_section_and_skips_missing_ones() {

@@ -120,11 +120,7 @@ fn walk(root: &Path, dir: &Path, depth: usize, out: &mut Vec<PobBuild>) {
             class: attribute(build, "className"),
             ascendancy: attribute(build, "ascendClassName").filter(|a| a != "None"),
             level: attribute(build, "level").and_then(|l| l.parse().ok()),
-            modified: meta
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map_or(0, |d| d.as_secs()),
+            modified: modified(&path),
         });
     }
 }
@@ -163,8 +159,8 @@ fn attribute(tag: &str, name: &str) -> Option<String> {
     })
 }
 
-/// Reads the build at `relative` inside `dir`, refusing anything outside it.
-pub fn read(dir: &Path, relative: &str) -> Result<String, String> {
+/// The file at `relative` inside `dir`, refusing anything outside it.
+fn locate(dir: &Path, relative: &str) -> Result<PathBuf, String> {
     let root = dir
         .canonicalize()
         .map_err(|_| "Path of Building's builds folder is gone.".to_string())?;
@@ -175,7 +171,28 @@ pub fn read(dir: &Path, relative: &str) -> Result<String, String> {
     if !file.starts_with(&root) {
         return Err("Unknown build.".into());
     }
-    fs::read_to_string(&file).map_err(|e| format!("Cannot read {}: {e}", file.display()))
+    Ok(file)
+}
+
+/// Reads the build at `relative` inside `dir`, and when it was last saved.
+pub fn read(dir: &Path, relative: &str) -> Result<(String, u64), String> {
+    let file = locate(dir, relative)?;
+    let xml =
+        fs::read_to_string(&file).map_err(|e| format!("Cannot read {}: {e}", file.display()))?;
+    Ok((xml, modified(&file)))
+}
+
+/// When the build at `relative` inside `dir` was last saved.
+pub fn saved(dir: &Path, relative: &str) -> Result<u64, String> {
+    Ok(modified(&locate(dir, relative)?))
+}
+
+fn modified(file: &Path) -> u64 {
+    fs::metadata(file)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_secs())
 }
 
 #[cfg(test)]
@@ -211,7 +228,11 @@ mod tests {
         assert_eq!(shaman.ascendancy.as_deref(), Some("Shaman"));
         assert_eq!(shaman.level, Some(94));
 
-        assert_eq!(read(&root, "Shaman.xml").unwrap(), fixture);
+        let (xml, when) = read(&root, "Shaman.xml").unwrap();
+        assert_eq!(xml, fixture);
+        assert_eq!(when, shaman.modified);
+        assert_eq!(saved(&root, "Shaman.xml").unwrap(), shaman.modified);
+        assert!(saved(&root, "../outside.xml").is_err());
         assert!(read(&root, "../outside.xml").is_err());
         fs::remove_dir_all(&root).unwrap();
     }

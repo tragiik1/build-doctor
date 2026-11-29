@@ -32,7 +32,19 @@ pub struct Bench<'a> {
     pub xml: &'a str,
     /// Where the market tool caches exchange history.
     pub market_cache: Option<&'a std::path::Path>,
+    /// Whether `xml` is the player's build. When it is not (no build is
+    /// open), it only hosts PoB for the data lookups, and the tools that
+    /// calculate a build refuse.
+    pub player_build: bool,
 }
+
+/// The tools that calculate the player's build.
+const BUILD_TOOLS: [&str; 4] = [
+    "what_if_modifiers",
+    "get_stats",
+    "equip_item",
+    "slot_values",
+];
 
 /// A tool's answer for the model.
 #[derive(Debug, Clone)]
@@ -223,6 +235,13 @@ pub type SlotCache = HashMap<String, Value>;
 
 /// Runs one of [`definitions`]'s tools.
 pub fn run(bench: Bench<'_>, cache: &mut SlotCache, name: &str, input: &Value) -> Outcome {
+    if !bench.player_build && BUILD_TOOLS.contains(&name) {
+        return Outcome::error(
+            "No build is open, so there is nothing to calculate. Answer without the player's \
+             numbers, or tell them to open their build in Build Doctor for an answer about it."
+                .to_owned(),
+        );
+    }
     let result = match name {
         "what_if_modifiers" => parse(input).and_then(|i| what_if(bench, i)),
         "get_stats" => parse(input).and_then(|i| get_stats(bench, i)),

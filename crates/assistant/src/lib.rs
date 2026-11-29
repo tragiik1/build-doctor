@@ -364,6 +364,11 @@ pub fn build_context(
     ))
 }
 
+/// The start of a conversation with no build open.
+pub fn general_context(bench: Bench<'_>) -> String {
+    prompt::general_context(&bench.pool.install().version().to_string(), &today())
+}
+
 fn to_json<T: Serialize>(value: &T) -> Value {
     serde_json::to_value(value).unwrap_or(Value::Null)
 }

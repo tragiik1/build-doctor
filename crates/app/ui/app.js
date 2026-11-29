@@ -30,7 +30,10 @@ const state = {
   update: null,          // { release, status: "available" | "installing" | "error", progress, error }
   saved: null,           // kept builds: [{ id, class, ascendancy, level, mainSkill, opened }]
   pob: null,             // Path of Building's folder: { dir, builds: [{ path, name, folder, class, ascendancy, level, modified }] }
-  source: null,          // where the open build came from: { kind: "pob", path, name } | { kind: "kept" } | { kind: "example" }
+  source: null,          // where the open build came from: { kind: "pob", path, name, saved } | { kind: "kept" } | { kind: "example" }
+  savedAgain: false,     // the open PoB build was saved again since it was read
+  changes: null,         // after a reload: { before: overview } to compare with
+
   homeFilter: "",
   homeAll: false,        // list every build, not the first HOME_ROWS
   market: {
@@ -217,7 +220,30 @@ async function openSaved(id) {
 
 async function openPob(path) {
   const b = state.pob?.builds.find((x) => x.path === path);
-  return openBuild("Opening the build", `${b ? b.name : path}, from Path of Building's folder.`, () => invoke("open_pob_build", { path }), { kind: "pob", path, name: b?.name ?? path });
+  const reload = state.source?.kind === "pob" && state.source.path === path && state.overview;
+  const before = reload ? state.overview : null;
+  const name = reload ? state.source.name : b?.name ?? path;
+  const source = { kind: "pob", path, name, saved: 0 };
+  await openBuild(reload ? "Reloading the build" : "Opening the build", `${name}, as last saved in Path of Building.`, async () => {
+    const opened = await invoke("open_pob_build", { path });
+    source.saved = opened.saved;
+    return opened.overview;
+  }, source);
+  if (before && state.source === source) {
+    state.changes = { before };
+    render();
+  }
+}
+
+// Whether the open build was saved again in Path of Building.
+async function checkSavedAgain() {
+  const src = state.source;
+  if (src?.kind !== "pob" || state.busy || state.savedAgain) return;
+  const saved = await invoke("pob_build_saved", { path: src.path }).catch(() => 0);
+  if (state.source === src && saved > src.saved) {
+    state.savedAgain = true;
+    render();
+  }
 }
 
 async function loadExample() {
@@ -230,6 +256,8 @@ async function openBuild(title, detail, task, source) {
   if (!overview) return;
   state.overview = overview;
   state.source = source;
+  state.savedAgain = false;
+  state.changes = null;
   state.ask.thread = [];
   runDiagnosis();
   state.kept = new Set();
@@ -392,7 +420,7 @@ async function askQuestion(question) {
   render();
   scrollToEnd();
   try {
-    const answer = await invoke("ask", { question, model: ask.model });
+    const answer = await invoke("ask", { question, model: ask.model, general: !state.overview });
     if (seq === state.loadSeq) entry.answer = answer;
   } catch (err) {
     if (seq === state.loadSeq) entry.error = String(err);
@@ -430,7 +458,22 @@ function showLive() {
 
 // Reads the worn items (instant) the first time the page opens. Not a
 // `run`: it must not replace work in progress.
+// The leagues trading on the Currency Exchange now, most active first: the
+// same names the trade site uses.
+async function loadLeagues() {
+  if (state.market.leagues) return;
+  state.market.leagues = await invoke("market_leagues").catch(() => null);
+  render();
+}
+
+// The league a trade search uses when none is typed: the most active
+// challenge league.
+function defaultLeague() {
+  return (state.market.leagues ?? []).find((l) => l.challenge)?.name ?? "";
+}
+
 async function openGear() {
+  loadLeagues();
   if (state.gear || state.gearLoading) return;
   state.gearLoading = true;
   try {
@@ -459,7 +502,7 @@ function tradeOptions() {
   const t = state.trade;
   const max = parseFloat(String(t.maxPrice).replace(",", "."));
   return {
-    league: t.league,
+    league: t.league.trim() || defaultLeague(),
     goal: t.goal,
     maxPrice: Number.isFinite(max) && max > 0 ? max : null,
     currency: t.currency,
@@ -540,6 +583,8 @@ function resetBuild() {
   invoke("new_conversation").catch(() => {});
   state.overview = null;
   state.source = null;
+  state.savedAgain = false;
+  state.changes = null;
   state.diagnosis = null;
   state.brief = null;
   state.realistic = null;
@@ -594,7 +639,7 @@ function render() {
   const typing = focused && focused.id && (focused.tagName === "TEXTAREA" || focused.tagName === "INPUT")
     ? { id: focused.id, start: focused.selectionStart, end: focused.selectionEnd }
     : null;
-  if (!state.overview && state.view !== "market") {
+  if (!state.overview && state.view !== "market" && state.view !== "ask") {
     const scroll = root.querySelector(".home")?.scrollTop ?? 0;
     root.innerHTML = renderStart();
     const home = root.querySelector(".home");
@@ -711,7 +756,7 @@ function renderStart() {
           <li><strong>Your character on poe.ninja:</strong> open it and copy its Path of Building export.</li>
           <li><strong>A guide on maxroll, pobb.in or poe2db:</strong> copy the link to its Path of Building build.</li>
         </ul>
-        <p class="faint">A build opened from a code is kept in the list above.</p>
+        <p class="faint">Ctrl+V anywhere on this screen opens a copied code or link. A build opened from a code is kept in the list above.</p>
       </details>
       ${all.length ? `<p class="home-example muted">Just looking? <button class="link" data-action="example" ${off}>Open an example build</button></p>` : ""}
     </section>`;
@@ -726,10 +771,16 @@ function renderStart() {
   const market = `
     <section class="home-section">
       <h2>Without a build</h2>
-      <button class="home-link" data-view="market">
-        <span><strong>Market timing</strong><span class="muted">What to sell, hold and buy on each day of a league, from every past league's trades.</span></span>
-        <span class="home-link-go">Open</span>
-      </button>
+      <div class="home-links">
+        <button class="home-link" data-view="market">
+          <span><strong>Market timing</strong><span class="muted">What to sell, hold and buy on each day of a league, from every past league's trades.</span></span>
+          <span class="home-link-go">Open</span>
+        </button>
+        <button class="home-link" data-view="ask">
+          <span><strong>Ask the coach</strong><span class="muted">Items, gems, mechanics and the market, answered from Path of Building's data and cited sources.</span></span>
+          <span class="home-link-go">Open</span>
+        </button>
+      </div>
     </section>`;
   return `
     <div class="home">
@@ -767,7 +818,8 @@ function renderRail() {
         <div class="build-links"><button class="link" data-action="to-start">Open a build</button></div>
       </div>
       <nav class="nav">
-        <button class="active" data-view="market" title="What to sell, hold and buy on each day of a league"><span>Market timing</span><small></small></button>
+        <button class="${state.view === "ask" ? "active" : ""}" data-view="ask" title="Questions about items, gems, mechanics and the market"><span>Ask the coach</span><small>${state.ask.working ? "…" : ""}</small></button>
+        <button class="${state.view === "market" ? "active" : ""}" data-view="market" title="What to sell, hold and buy on each day of a league"><span>Market timing</span><small></small></button>
       </nav>
       <div class="rail-foot">
         ${renderUpdate()}
@@ -828,6 +880,13 @@ function renderView() {
     ? `<div class="verdict"><strong>Working</strong><span class="muted">${esc(state.busy.title)} on ${esc(PAGES[state.busy.view])}. You can keep reading; new work starts when it is done.</span></div>`
     : "";
   const error = state.error ? `<div class="error">${esc(state.error)}</div>` : "";
+  const again = state.savedAgain && state.overview
+    ? `<div class="verdict saved-again"><strong>Saved again in Path of Building</strong><span class="muted">These pages show the build as it was when opened.</span><button class="btn small primary" data-action="reload" ${state.busy ? 'aria-disabled="true"' : ""}>Reload</button></div>`
+    : "";
+  return again + pageView(elsewhere, busy, error);
+}
+
+function pageView(elsewhere, busy, error) {
   if (state.view === "realistic") return elsewhere + renderRealistic() + busy + error;
   if (state.view === "plan") return elsewhere + renderPlan() + error;
   if (state.view === "item") return elsewhere + renderItem() + error;
@@ -873,6 +932,7 @@ function renderBrief() {
     return head + `<div class="panel"><div class="panel-body" style="padding-top:16px"><p class="muted" style="margin:0 0 10px">The plan could not be worked out. The other pages still work.</p><div class="error" style="margin:0">${esc(b.error)}</div></div></div>`;
   }
   const r = b.result;
+  const changed = renderChanges();
   const verdict = `<div class="panel brief-verdict"><div class="panel-body">${r.verdict.map((v) => `<p>${esc(v)}</p>`).join("")}</div></div>`;
   const steps = `<div class="section-head"><h2>What to do, in order</h2>${b.withRealistic ? "" : `<span class="meta">Adding the realistic numbers…</span>`}</div>
     <ol class="panel plan-steps">${r.steps.map((s, i) => `
@@ -896,7 +956,46 @@ function renderBrief() {
   const how = `<div class="section-head"><h2>How your build works</h2></div>
     <div class="grid cols-2">${points("Damage", r.damage)}${points("Defence", r.defence)}</div>`;
   const terms = `<details class="terms"><summary>What the terms mean</summary><dl>${TERMS.map(([t, d]) => `<dt>${t}</dt><dd>${esc(d)}</dd>`).join("")}</dl></details>`;
-  return head + verdict + steps + how + terms;
+  return head + changed + verdict + steps + how + terms;
+}
+
+// After a reload: every shown number that changed since the version before.
+function renderChanges() {
+  const c = state.changes;
+  if (!c) return "";
+  const old = new Map();
+  for (const g of c.before.groups) for (const r of g.rows) old.set(r.stat, r.value);
+  const rows = [];
+  for (const g of state.overview.groups) {
+    for (const r of g.rows) {
+      const was = old.get(r.stat);
+      if (!Number.isFinite(was) || !Number.isFinite(r.value)) {
+        if ((was == null) !== (r.value == null)) rows.push({ g, r, was });
+        continue;
+      }
+      if (Math.abs(r.value - was) < 1e-9 || fmt(r.value) === fmt(was)) continue;
+      rows.push({ g, r, was });
+    }
+  }
+  const percent = (g) => g.title === "Resistances" || /chance/i.test(g.title);
+  const value = (g, r, v) => v == null ? "immune" : percent(g) || /Chance$/.test(r.stat) ? `${fmt(v)}%` : fmt(v);
+  const change = (g, r, was) => {
+    if (!Number.isFinite(was) || !Number.isFinite(r.value)) return "";
+    if (percent(g) || /Chance$/.test(r.stat)) return `<span class="${tone(r.value - was)}">${pointChange(r.value - was)}</span>`;
+    return `<span class="${tone(pct(was, r.value))}">${signed(pct(was, r.value))}</span>`;
+  };
+  const b0 = c.before.build, b1 = state.overview.build;
+  const identity = [
+    b0.level !== b1.level ? `level ${b0.level ?? "–"} → ${b1.level ?? "–"}` : null,
+    b0.mainSkill !== b1.mainSkill ? `main skill ${b0.mainSkill ?? "none"} → ${b1.mainSkill ?? "none"}` : null,
+  ].filter(Boolean);
+  const body = rows.length
+    ? `<table class="data changes-table">${rows.map(({ g, r, was }) => `<tr><td>${esc(g.title === "Largest hit survived" ? `${r.label} max hit` : g.title === "Resistances" ? `${r.label} resistance` : r.label)}</td><td class="num">${value(g, r, was)} <span class="faint">→</span> ${value(g, r, r.value)}</td><td class="num">${change(g, r, was)}</td></tr>`).join("")}</table>`
+    : `<p class="muted" style="margin:0">None of the numbers shown here changed.</p>`;
+  return `<div class="panel changes">
+    <div class="panel-head"><h2>What changed since the last version</h2><span class="meta">${identity.length ? esc(identity.join(" · ")) + " · " : ""}<button class="link" data-action="hide-changes">Hide</button></span></div>
+    <div class="panel-body">${body}</div>
+  </div>`;
 }
 
 // Market timing: what currencies did from this day of past leagues on.
@@ -1057,6 +1156,15 @@ const SUGGESTIONS = [
   "Explain how my damage works, and what scales it best.",
 ];
 
+// With no build open: what the coach can answer from game data, the
+// market and the allowed sites.
+const GENERAL_SUGGESTIONS = [
+  "What does Headhunter do, and which builds want it?",
+  "Which currencies should I sell early in a new league?",
+  "How does armour work against big physical hits?",
+  "How do I cap my resistances after the act penalties?",
+];
+
 function renderAsk() {
   const ask = state.ask;
   const st = ask.status;
@@ -1069,10 +1177,10 @@ function renderAsk() {
   if (!st.key) return `<div class="ask-page">${head}${renderKeySetup()}</div>`;
   const thread = ask.thread.length
     ? `<div class="thread">${ask.thread.map(renderExchange).join("")}</div>`
-    : `<div class="suggestions">${SUGGESTIONS.map((q) => `<button class="suggestion" data-ask="${esc(q)}" ${ask.working ? 'aria-disabled="true"' : ""}>${esc(q)}</button>`).join("")}</div>`;
+    : `${state.overview ? "" : `<p class="ask-general muted">No build is open: the coach answers from Path of Building's game data, the Currency Exchange and the PoE2 wiki and guide sites. Open a build for answers measured on it.</p>`}<div class="suggestions">${(state.overview ? SUGGESTIONS : GENERAL_SUGGESTIONS).map((q) => `<button class="suggestion" data-ask="${esc(q)}" ${ask.working ? 'aria-disabled="true"' : ""}>${esc(q)}</button>`).join("")}</div>`;
   const composer = `
     <div class="composer">
-      <textarea id="ask-input" class="paste ask-input" rows="2" spellcheck="true" placeholder="Ask about your build" ${ask.working ? "disabled" : ""}>${esc(ask.draft)}</textarea>
+      <textarea id="ask-input" class="paste ask-input" rows="2" spellcheck="true" placeholder="${state.overview ? "Ask about your build" : "Ask about an item, a gem, a mechanic or the market"}" ${ask.working ? "disabled" : ""}>${esc(ask.draft)}</textarea>
       <div class="composer-actions">
         <span class="faint">Enter to send, Shift+Enter for a new line</span>
         <span class="composer-buttons">
@@ -1337,7 +1445,8 @@ function renderGear() {
 
   const settings = `
     <div class="panel" style="margin-bottom:16px"><div class="panel-body settings">
-      <label class="field"><span class="field-label">League</span><input class="input" id="league" value="${esc(t.league)}" placeholder="As on the trade site, e.g. Standard" spellcheck="false"></label>
+      <label class="field"><span class="field-label">League</span><input class="input" id="league" list="league-list" value="${esc(t.league)}" placeholder="${esc(defaultLeague() || "As on the trade site, e.g. Standard")}" spellcheck="false" autocomplete="off"></label>
+      <datalist id="league-list">${(state.market.leagues ?? []).filter((l) => l.markets >= 20).map((l) => `<option value="${esc(l.name)}"></option>`).join("")}</datalist>
       <div class="field"><span class="field-label">Rank by</span><div class="seg">${GOALS.map(([v, l]) => `<button class="${t.goal === v ? "on" : ""}" data-trade-goal="${v}">${l}</button>`).join("")}</div></div>
       <label class="field"><span class="field-label">Max price</span><span class="price"><input class="input" id="max-price" value="${esc(t.maxPrice)}" placeholder="Any" inputmode="decimal">
         <select class="input" id="currency">${[["exalted", "Exalted"], ["divine", "Divine"], ["chaos", "Chaos"]].map(([v, l]) => `<option value="${v}" ${t.currency === v ? "selected" : ""}>${l}</option>`).join("")}</select></span></label>
@@ -1715,6 +1824,7 @@ document.addEventListener("click", async (event) => {
     case "reset": return resetBuild();
     case "reload": return openPob(state.source.path);
     case "home-all": state.homeAll = true; render(); return;
+    case "hide-changes": state.changes = null; render(); return;
     case "example": return loadExample();
     case "ask": return askQuestion(document.getElementById("ask-input")?.value ?? "");
     case "stop-answer":
@@ -1795,7 +1905,28 @@ document.addEventListener("keydown", (event) => {
 });
 
 // Back from Path of Building with a newly saved build: list it.
-window.addEventListener("focus", () => { if (!state.overview && !state.busy) refreshSaved(); });
+// On the home screen, pasting anywhere outside a text field opens what was
+// pasted: a build code or link.
+document.addEventListener("paste", (event) => {
+  if (state.overview || state.view === "market" || state.view === "ask" || state.busy || !state.engine?.installed) return;
+  const t = event.target;
+  if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
+  const text = event.clipboardData?.getData("text")?.trim();
+  if (!text) return;
+  event.preventDefault();
+  state.pasteDraft = text;
+  loadBuild(text);
+});
+
+// Back from Path of Building: list a newly saved build, or offer to reload
+// the open one if it was saved again.
+window.addEventListener("focus", () => {
+  if (!state.overview && !state.busy) refreshSaved();
+  else checkSavedAgain();
+});
+// Focus events are not always sent (the window can stay focused while PoB
+// is on another screen): also look every few seconds. One file time read.
+setInterval(checkSavedAgain, 5000);
 
 refreshEngine().catch((err) => { state.error = String(err); render(); });
 refreshAsk().catch(() => {});

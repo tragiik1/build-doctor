@@ -3,6 +3,33 @@
 Running log so any session can pick up where the last stopped.
 Newest first.
 
+## 2026-11-29: Coach without a build; the PoB edit loop; trade league
+
+**Asked:** keep refining; what else is limited; quality of life.
+
+- **The coach without a build.** Ask the coach is on the home screen and in
+  the side bar with no build open. It answers from PoB's game data
+  (find_unique, gem_info), the market tool and the allowed sites; the four
+  tools that calculate a build refuse with a message saying no build is
+  open, and the conversation starts from a short "no build is open" context
+  instead of the build data. PoB still runs underneath for the lookups, on
+  the example build, which the tools never calculate. Checked end to end
+  against a local stand-in for the API: get_stats was refused, Headhunter
+  came back from PoB's data, the answer rendered.
+- **Edit in PoB, see what changed.** With a build from PoB's folder open,
+  the app checks the file's save time every 5 seconds and when its window
+  gets focus (a file time read; focus events alone are not always sent). A
+  newer save shows "Saved again in Path of Building" with Reload on every
+  page. After a reload, Your build opens with "What changed since the last
+  version": every shown number that changed (level and main skill too),
+  before → after and the change, all PoB's. Checked: level 80 → 85 on the
+  Deadeye listed Life 1,402 → 1,465 (+4.5%), Total EHP +2.4%, each max hit.
+- **Trade league filled in.** Gear upgrades defaults the league to the
+  challenge league trading most on the Currency Exchange (its names are the
+  trade site's), with the active leagues offered as you type. It was a
+  blank field that had to be typed before any search.
+- **Ctrl+V on the home screen** opens a copied build code or link.
+
 ## 2026-11-29: Home screen: your builds, no code needed
 
 **Asked:** the first screen asked for a code, as if a poe.ninja code were

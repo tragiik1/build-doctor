@@ -28,9 +28,12 @@ WebView2 runtime it uses.
 The home screen lists your builds. Builds you save in Path of Building
 (`Documents\Path of Building (PoE2)\Builds`, or the save path set in its
 options) appear there on their own, newest first, with no code to copy; each
-opens as last saved, and "Reload" reads it again after you change it in PoB.
+opens as last saved. Save it again in PoB and Build Doctor says so, with a
+Reload button; after a reload, "What changed since the last version" lists
+every number that moved, before and after, all PoB's.
 A PoB code or a pobb.in, poe.ninja, maxroll or poe2db link works too, and a
-build opened that way is kept in the list. "Open an example build" shows
+build opened that way is kept in the list; Ctrl+V anywhere on the home
+screen opens a copied code or link. "Open an example build" shows
 everything on a level 94 Shaman without a build of your own. For each build:
 
 - **Your build** (the first page): the coach. What your numbers mean and
@@ -44,7 +47,9 @@ everything on a level 94 Shaman without a build of your own. For each build:
   mobalytics, citing what it uses. Every number in an answer is checked
   against PoB's results and the cited passages; any it cannot trace is
   marked. It runs on your own Anthropic API key (kept in Windows Credential
-  Manager), and each answer shows what it cost.
+  Manager), and each answer shows what it cost. With no build open it
+  still answers questions about items, gems, mechanics and the market; it
+  just cannot calculate a build.
 - **Market timing** (no build needed): what to sell, hold and buy on each
   day of a league. From GGG's public record of every Currency Exchange
   trade, it shows today's prices (volume-weighted over the last hours of
@@ -63,8 +68,9 @@ everything on a level 94 Shaman without a build of your own. For each build:
   worth.
 - **Gear upgrades**: pick a slot; PoB measures what every stat that can
   roll there is worth to your build, then opens a trade search that lists
-  items for sale best first. Type your league once; the app itself makes no
-  request to GGG.
+  items for sale best first. The league defaults to the challenge league
+  trading most on the Currency Exchange (GGG's public history, the same names
+  the trade site uses); type another to change it.
 - **Check an item**: paste an item copied in game with Ctrl+C. PoB equips
   it, exactly as written, in each slot it fits and shows what changes:
   damage, survival, resistances, and any requirement it breaks.

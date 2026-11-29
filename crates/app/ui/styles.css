@@ -412,6 +412,14 @@ input.paste:disabled { opacity: 0.5; }
 .where-from strong { color: var(--text); font-weight: 600; }
 .where-from p { margin: 6px 0 0; font-size: 12.5px; }
 .home-link { all: unset; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 16px; width: 100%; box-sizing: border-box; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text-2); }
+.saved-again { align-items: center; }
+.saved-again .btn { margin-left: auto; }
+.changes { margin-bottom: 16px; }
+.changes-table td { padding: 6px 0; }
+.changes-table td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; padding-left: 24px; }
+.changes-table td:last-child { width: 90px; }
+.home-links { display: flex; flex-direction: column; gap: 10px; }
+.ask-general { margin: 0 0 14px; max-width: 720px; }
 .home-link:hover { border-color: var(--border-strong); color: var(--text); }
 .home-link > span:first-child { display: flex; flex-direction: column; gap: 3px; }
 .home-link strong { color: var(--text); font-weight: 600; }
