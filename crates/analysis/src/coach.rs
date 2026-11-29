@@ -25,6 +25,9 @@ const MITIGATION_SHOWN: f64 = 100.0;
 const WEAK_POINT: f64 = 0.6;
 /// Conditions taking more than this (percent damage) off make a step.
 const CONDITIONS_STEP: f64 = 20.0;
+/// A resistance fix makes a step when it raises a max hit or the EHP by at
+/// least this (percent); smaller ones stay on the diagnosis only.
+const RESISTANCE_STEP: f64 = 5.0;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -111,7 +114,7 @@ pub fn brief(overview: &Overview, diagnosis: &Diagnosis, realistic: Option<&Real
         .filter(|f| f.severity == Severity::Gain)
         .collect();
     for f in &gains {
-        if let Some(step) = resistance_step(f, &stats) {
+        if let Some(step) = resistance_step(f, &stats).filter(|_| worth_a_step(f)) {
             steps.push(step);
         }
     }
@@ -259,7 +262,7 @@ fn problem_step(f: &Finding) -> Step {
             why: format!(
                 "The game lowers all your elemental resistances by 60% from the endgame on. {t}, so every defence number in this build is higher than you would really have there."
             ),
-            how: "In Path of Building, open Configuration, set the elemental resistance penalty to Endgame (-60%), and load the build here again.".into(),
+            how: "In Path of Building, open Configuration, set the elemental resistance penalty to Endgame (-60%), then save the build and open it here again.".into(),
             gain: effects(f),
             tool: None,
             source: Some(RESISTANCE),
@@ -281,7 +284,7 @@ fn problem_step(f: &Finding) -> Step {
                 allowed.unwrap_or("a limited number of"),
                 have.unwrap_or("more")
             ),
-            how: "In Path of Building, disable or remove the groups you don't use in game, then load the build here again.".into(),
+            how: "In Path of Building, disable or remove the groups you don't use in game, then save the build and open it here again.".into(),
             gain: None,
             tool: None,
             source: None,
@@ -330,11 +333,18 @@ fn problem_step(f: &Finding) -> Step {
     Step {
         title: format!("Fix: {t}"),
         why: f.detail.clone().unwrap_or_default(),
-        how: "Path of Building's own warning: fix it in the build, then load it here again.".into(),
+        how: "Path of Building's own warning: fix it in the build, then save it and open it here again.".into(),
         gain: None,
         tool: None,
         source: None,
     }
+}
+
+/// Whether a fix changes enough to be in the plan.
+fn worth_a_step(f: &Finding) -> bool {
+    f.effects
+        .iter()
+        .any(|e| !e.percent && e.change >= RESISTANCE_STEP)
 }
 
 /// "Fire resistance 70%, maximum 75%" → a step, with the mechanic in
@@ -883,6 +893,31 @@ mod tests {
             "+1 to Level of all Lightning Spell Skills"
         );
         assert_eq!(level_kind("+1 to Level of all Skills"), "all skills");
+    }
+
+    #[test]
+    fn leaves_small_resistance_fixes_out_of_the_plan() {
+        use crate::diagnose::{Effect, Severity};
+        let fix = |hit: f64, ehp: f64| Finding {
+            severity: Severity::Gain,
+            title: "Chaos resistance 74%, maximum 75%".into(),
+            detail: None,
+            fix: Some("+1% to Chaos Resistance".into()),
+            effects: [("Chaos max hit", hit), ("Total EHP", ehp)]
+                .into_iter()
+                .map(|(label, change)| Effect {
+                    label: label.into(),
+                    before: 100.0,
+                    after: 100.0 + change,
+                    change,
+                    percent: false,
+                })
+                .collect(),
+            rolls_on: Vec::new(),
+        };
+        // The example build's chaos fix: +4.0% max hit, +0.2% EHP.
+        assert!(!worth_a_step(&fix(4.0, 0.2)));
+        assert!(worth_a_step(&fix(43.2, 4.7)));
     }
 
     #[test]

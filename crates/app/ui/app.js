@@ -28,6 +28,11 @@ const state = {
   copied: false,
   app: null,             // { version, commit }
   update: null,          // { release, status: "available" | "installing" | "error", progress, error }
+  saved: null,           // kept builds: [{ id, class, ascendancy, level, mainSkill, opened }]
+  pob: null,             // Path of Building's folder: { dir, builds: [{ path, name, folder, class, ascendancy, level, modified }] }
+  source: null,          // where the open build came from: { kind: "pob", path, name } | { kind: "kept" } | { kind: "example" }
+  homeFilter: "",
+  homeAll: false,        // list every build, not the first HOME_ROWS
   market: {
     mode: null,          // "now" | "start"
     league: "",          // "" = the most active challenge league
@@ -203,9 +208,28 @@ async function installEngine() {
 }
 
 async function loadBuild(input) {
-  const overview = await run("Calculating your build", "Starting Path of Building and loading the build.", () => invoke("load_build", { input }));
+  return openBuild("Reading the build", "Starting Path of Building and calculating it.", () => invoke("load_build", { input }), { kind: "kept" });
+}
+
+async function openSaved(id) {
+  return openBuild("Opening the build", "Starting Path of Building and calculating it.", () => invoke("open_saved", { id }), { kind: "kept" });
+}
+
+async function openPob(path) {
+  const b = state.pob?.builds.find((x) => x.path === path);
+  return openBuild("Opening the build", `${b ? b.name : path}, from Path of Building's folder.`, () => invoke("open_pob_build", { path }), { kind: "pob", path, name: b?.name ?? path });
+}
+
+async function loadExample() {
+  return openBuild("Opening the example", "A level 94 Snap Shaman from maxroll's Build of the Week.", () => invoke("load_example"), { kind: "example" });
+}
+
+// Makes the build the result of `task` (a load command) the open one.
+async function openBuild(title, detail, task, source) {
+  const overview = await run(title, detail, task);
   if (!overview) return;
   state.overview = overview;
+  state.source = source;
   state.ask.thread = [];
   runDiagnosis();
   state.kept = new Set();
@@ -216,7 +240,23 @@ async function loadBuild(input) {
   state.gear = null;
   state.gearLoading = false;
   state.view = "brief";
+  refreshSaved();
   render();
+}
+
+async function refreshSaved() {
+  const [saved, pob] = await Promise.all([
+    invoke("saved_builds").catch(() => []),
+    invoke("pob_builds").catch(() => ({ dir: null, builds: [] })),
+  ]);
+  state.saved = saved;
+  state.pob = pob;
+  render();
+}
+
+async function forgetSaved(id) {
+  await invoke("forget_build", { id }).catch((err) => { state.error = String(err); });
+  await refreshSaved();
 }
 
 // Runs in the background after a build loads; the overview fills it in when
@@ -499,11 +539,14 @@ function resetBuild() {
   state.ask.working = false;
   invoke("new_conversation").catch(() => {});
   state.overview = null;
+  state.source = null;
   state.diagnosis = null;
   state.brief = null;
   state.realistic = null;
   state.plan = null;
   state.error = null;
+  state.view = "brief";
+  refreshSaved();
   render();
 }
 
@@ -546,21 +589,22 @@ function phaseShare(phase) {
 
 function render() {
   const root = document.getElementById("app");
-  if (!state.overview && state.view !== "market") {
-    root.innerHTML = renderStart();
-    const area = root.querySelector("textarea");
-    if (area && !state.busy) area.focus();
-    return;
-  }
-  const scroll = root.querySelector(".main")?.scrollTop ?? 0;
   // A redraw keeps the cursor where the player is typing.
   const focused = document.activeElement;
   const typing = focused && focused.id && (focused.tagName === "TEXTAREA" || focused.tagName === "INPUT")
     ? { id: focused.id, start: focused.selectionStart, end: focused.selectionEnd }
     : null;
-  root.innerHTML = `<div class="shell">${renderRail()}<main class="main"><div class="page">${renderView()}</div></main></div>`;
-  const main = root.querySelector(".main");
-  if (main) main.scrollTop = scroll;
+  if (!state.overview && state.view !== "market") {
+    const scroll = root.querySelector(".home")?.scrollTop ?? 0;
+    root.innerHTML = renderStart();
+    const home = root.querySelector(".home");
+    if (home) home.scrollTop = scroll;
+  } else {
+    const scroll = root.querySelector(".main")?.scrollTop ?? 0;
+    root.innerHTML = `<div class="shell">${renderRail()}<main class="main"><div class="page">${renderView()}</div></main></div>`;
+    const main = root.querySelector(".main");
+    if (main) main.scrollTop = scroll;
+  }
   const field = typing && document.getElementById(typing.id);
   if (field && !field.disabled) {
     field.focus();
@@ -568,32 +612,139 @@ function render() {
   }
 }
 
+// How long ago a unix time was, in words.
+function ago(seconds) {
+  const s = Date.now() / 1000 - seconds;
+  if (s < 3600) return "just now";
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  const d = Math.floor(s / 86400);
+  return d === 1 ? "yesterday" : `${d} days ago`;
+}
+
+function buildName(b) {
+  return b.ascendancy ?? b.class;
+}
+
+// Rows on the home screen before "Show all".
+const HOME_ROWS = 8;
+
+// Every build the player has, newest first: the ones saved in Path of
+// Building's folder and the ones opened from a code.
+function homeBuilds() {
+  const pob = (state.pob?.builds ?? []).map((b) => ({
+    key: "pob:" + b.path,
+    open: `data-pob="${esc(b.path)}"`,
+    name: b.name,
+    detail: [b.ascendancy ?? b.class, b.level != null ? `level ${b.level}` : null, b.folder].filter(Boolean).join(" · "),
+    when: b.modified,
+    whenLabel: "Saved",
+    search: [b.name, b.class, b.ascendancy, b.folder].join(" ").toLowerCase(),
+  }));
+  const kept = (state.saved ?? []).map((b) => ({
+    key: "kept:" + b.id,
+    open: `data-saved="${esc(b.id)}"`,
+    forget: b.id,
+    name: buildName(b),
+    detail: [b.ascendancy ? b.class : null, b.level != null ? `level ${b.level}` : null, b.mainSkill, "from a code"].filter(Boolean).join(" · "),
+    when: b.opened,
+    whenLabel: "Opened",
+    search: [b.class, b.ascendancy, b.mainSkill].join(" ").toLowerCase(),
+  }));
+  return [...pob, ...kept].sort((a, b) => b.when - a.when);
+}
+
+// The home screen: the player's builds (from Path of Building's folder, and
+// any opened from a code), other ways to open one, and the market, which
+// needs no build.
 function renderStart() {
   const e = state.engine;
-  const ready = e && e.installed;
-  const engineLine = !e
-    ? ""
-    : ready
-      ? `Path of Building ${esc(e.installed)}`
-      : `Path of Building ${esc(e.pinned)} is not installed yet.`;
-  return `
-    <div class="start"><div class="start-card">
-      <div class="wordmark">${MARK}Build Doctor</div>
-      <h1>Load a build</h1>
-      <p>Paste a Path of Building code, or a pobb.in, poe.ninja, maxroll or poe2db link. You get a diagnosis first: what to fix, each fix measured by Path of Building.</p>
-      <p class="faint where">Where to get one: in Path of Building, Import/Export Build, then Generate and Copy. On poe.ninja, open a character and use its Path of Building export.</p>
-      <textarea class="paste" id="paste" spellcheck="false" placeholder="Paste here" ${state.busy || !ready ? "disabled" : ""}></textarea>
-      <div class="start-actions">
-        <span class="engine-line">${engineLine}${state.app ? ` · ${versionLabel()}` : ""}</span>
-        ${ready
-          ? `<button class="btn primary" data-action="load" ${state.busy ? 'aria-disabled="true"' : ""}>Analyse build</button>`
-          : `<button class="btn primary" data-action="install" ${state.busy || !e ? 'aria-disabled="true"' : ""}>Install Path of Building</button>`}
+  const ready = !!(e && e.installed);
+  const busy = !!state.busy;
+  const off = busy || !ready ? 'aria-disabled="true"' : "";
+  const all = homeBuilds();
+  const query = state.homeFilter.trim().toLowerCase();
+  const matching = query ? all.filter((b) => b.search.includes(query) || b.name.toLowerCase().includes(query)) : all;
+  const shown = state.homeAll || query ? matching : matching.slice(0, HOME_ROWS);
+  const found = state.pob?.dir;
+  const rows = shown.map((b) => `
+        <div class="saved-row">
+          <button class="saved-open" ${b.open} ${off}>
+            <span class="saved-text">
+              <span class="saved-name">${esc(b.name)}</span>
+              <span class="muted saved-detail">${esc(b.detail)}</span>
+            </span>
+            <span class="faint saved-when">${b.whenLabel} ${ago(b.when)}</span>
+          </button>
+          ${b.forget ? `<button class="saved-forget" data-forget="${esc(b.forget)}" title="Remove from this list" ${busy ? 'aria-disabled="true"' : ""}>Remove</button>` : ""}
+        </div>`).join("");
+  const list = all.length ? `
+    <section class="home-section">
+      <div class="home-section-head">
+        <h2>Your builds</h2>
+        ${all.length > HOME_ROWS ? `<input class="home-filter" id="home-filter" type="search" placeholder="Find a build" value="${esc(state.homeFilter)}" spellcheck="false">` : ""}
       </div>
-      ${state.busy ? renderBusy() : ""}
-      ${state.error ? `<div class="error">${esc(state.error)}</div>` : ""}
-      ${state.update ? `<div style="margin-top:18px">${renderUpdate()}</div>` : ""}
-      <button class="next-row start-market" data-view="market"><span class="next-title">Market timing</span><span class="muted">What to sell, hold and buy on each day of a new league, from every past league's trades. No build needed.</span></button>
-    </div></div>`;
+      <div class="saved">${rows || `<p class="saved-none muted">No build matches “${esc(state.homeFilter)}”.</p>`}</div>
+      ${!query && !state.homeAll && matching.length > HOME_ROWS ? `<button class="link home-more" data-action="home-all">Show all ${matching.length}</button>` : ""}
+      ${found ? `<p class="faint home-note" title="${esc(found)}">Builds you save in Path of Building appear here on their own, and open as last saved.</p>` : ""}
+    </section>` : `
+    <section class="home-section">
+      <h2>Your builds</h2>
+      <div class="home-empty">
+        <p>Builds you save in Path of Building appear here on their own. Nothing to paste.</p>
+        <p class="muted">${found ? "Path of Building's builds folder is empty." : "Path of Building (PoE2) was not found in your Documents folder."} You can also open a build from a code or link below, or start with an example.</p>
+        <div class="home-actions">
+          <button class="btn" data-action="example" ${off}>Open an example build</button>
+        </div>
+      </div>
+    </section>`;
+  const code = `
+    <section class="home-section">
+      <h2>Open from a code or link</h2>
+      <div class="paste-row">
+        <input class="paste" id="paste" type="text" spellcheck="false" autocomplete="off" placeholder="Path of Building code, or a pobb.in, poe.ninja, maxroll or poe2db link" value="${esc(state.pasteDraft ?? "")}" ${busy || !ready ? "disabled" : ""}>
+        <button class="btn primary" data-action="load" ${off}>Open</button>
+      </div>
+      <details class="where-from">
+        <summary>Where to find one</summary>
+        <ul>
+          <li><strong>Path of Building:</strong> Import/Export Build, Generate, Copy.</li>
+          <li><strong>Your character on poe.ninja:</strong> open it and copy its Path of Building export.</li>
+          <li><strong>A guide on maxroll, pobb.in or poe2db:</strong> copy the link to its Path of Building build.</li>
+        </ul>
+        <p class="faint">A build opened from a code is kept in the list above.</p>
+      </details>
+      ${all.length ? `<p class="home-example muted">Just looking? <button class="link" data-action="example" ${off}>Open an example build</button></p>` : ""}
+    </section>`;
+  const setup = `
+    <section class="home-section">
+      <h2>One-time setup</h2>
+      <p class="muted">Build Doctor calculates every number with Path of Building ${esc(e?.pinned ?? "")}. It downloads it once (about 50 MB, every file checked) into its own folder; your own Path of Building is left alone.</p>
+      <div class="home-actions">
+        <button class="btn primary" data-action="install" ${busy || !e ? 'aria-disabled="true"' : ""}>Install Path of Building ${esc(e?.pinned ?? "")}</button>
+      </div>
+    </section>`;
+  const market = `
+    <section class="home-section">
+      <h2>Without a build</h2>
+      <button class="home-link" data-view="market">
+        <span><strong>Market timing</strong><span class="muted">What to sell, hold and buy on each day of a league, from every past league's trades.</span></span>
+        <span class="home-link-go">Open</span>
+      </button>
+    </section>`;
+  return `
+    <div class="home">
+      <header class="home-head">
+        <div class="wordmark">${MARK}Build Doctor</div>
+        <span class="faint">${state.app ? versionLabel() : ""}${ready ? ` · Path of Building ${esc(e.installed)}` : ""}</span>
+      </header>
+      <div class="home-body">
+        ${state.update ? `<div class="home-update">${renderUpdate()}</div>` : ""}
+        ${busy ? renderBusy() : ""}
+        ${state.error ? `<div class="error">${esc(state.error)}</div>` : ""}
+        ${ready ? list + code : setup}
+        ${market}
+      </div>
+    </div>`;
 }
 
 function renderBusy() {
@@ -611,46 +762,59 @@ function renderRail() {
     return `
     <aside class="rail">
       <div class="wordmark">${MARK}Build Doctor</div>
-      <nav class="nav" style="margin-top:26px">
-        <button class="active" data-view="market"><span class="nav-text">Market timing<span class="hint">Sell, hold or buy, by league day</span></span><small></small></button>
+      <div class="build-id">
+        <div class="meta">No build open</div>
+        <div class="build-links"><button class="link" data-action="to-start">Open a build</button></div>
+      </div>
+      <nav class="nav">
+        <button class="active" data-view="market" title="What to sell, hold and buy on each day of a league"><span>Market timing</span><small></small></button>
       </nav>
       <div class="rail-foot">
         ${renderUpdate()}
         <span class="engine">${versionLabel()}</span>
-        <button class="link" data-action="to-start">Load a build</button>
       </div>
     </aside>`;
   }
   const b = state.overview.build;
   const conditions = state.overview.assumptions.filter((a) => a.kind === "condition").length;
   const findings = state.diagnosis?.status === "done" ? state.diagnosis.result.findings.filter((f) => f.severity !== "note").length : null;
-  const nav = [
-    ["brief", "Your build", "What to do, and why", ""],
-    ["ask", "Ask the coach", "Any question, checked in PoB", state.ask.working ? "…" : ""],
-    ["market", "Market timing", "Sell, hold or buy, by league day", ""],
-    ["diagnosis", "Diagnosis", "Every finding, measured", findings ? `${findings}` : ""],
-    ["gear", "Gear upgrades", "What to buy next", ""],
-    ["item", "Check an item", "Is it an upgrade?", ""],
-    ["plan", "Passive tree plan", "Free gains from respecs", state.plan ? `${state.plan.steps.length} steps` : ""],
-    ["realistic", "Realistic numbers", "Without assumed buffs", conditions ? `${conditions}` : ""],
-    ["stats", "Stats", "Every number PoB calculated", ""],
+  const build = [
+    ["brief", "Your build", "What to do, in order, and why", ""],
+    ["diagnosis", "Diagnosis", "Every finding, measured by Path of Building", findings ? `${findings}` : ""],
+    ["gear", "Gear upgrades", "What each stat is worth in a slot, and a trade search", ""],
+    ["item", "Check an item", "Whether an item is an upgrade, slot by slot", ""],
+    ["plan", "Passive tree plan", "Point-neutral respecs, step by step", state.plan ? `${state.plan.steps.length}` : ""],
+    ["realistic", "Realistic numbers", "Your numbers without assumed combat conditions", conditions ? `${conditions}` : ""],
+    ["stats", "Stats", "Every number Path of Building calculated", ""],
   ];
+  const tools = [
+    ["ask", "Ask the coach", "Questions answered with Path of Building and cited sources", state.ask.working ? "…" : ""],
+    ["market", "Market timing", "What to sell, hold and buy on each day of a league", ""],
+  ];
+  const navItems = (items) => items.map(([id, label, hint, note]) => `<button class="${state.view === id ? "active" : ""}" data-view="${id}" title="${esc(hint)}"><span>${label}</span><small>${esc(note)}</small></button>`).join("");
   return `
     <aside class="rail">
       <div class="wordmark">${MARK}Build Doctor</div>
       <div class="build-id">
+        ${state.source?.kind === "pob" ? `<div class="file" title="From Path of Building's folder">${esc(state.source.name)}</div>` : ""}
+        ${state.source?.kind === "example" ? `<div class="file">Example build</div>` : ""}
         <div class="asc">${esc(b.ascendancy ?? b.class)}</div>
         <div class="meta">${b.ascendancy ? esc(b.class) + " · " : ""}Level ${esc(b.level ?? "–")}</div>
         <div class="meta">${esc(b.mainSkill ?? "")}</div>
+        <div class="build-links">
+          <button class="link" data-action="reset">Switch build</button>
+          ${state.source?.kind === "pob" ? `<button class="link" data-action="reload" title="Read the build again after saving changes in Path of Building" ${state.busy ? 'aria-disabled="true"' : ""}>Reload</button>` : ""}
+        </div>
       </div>
       <nav class="nav">
-        ${nav.map(([id, label, hint, note]) => `<button class="${state.view === id ? "active" : ""}" data-view="${id}"><span class="nav-text">${label}<span class="hint">${hint}</span></span><small>${esc(note)}</small></button>`).join("")}
+        ${navItems(build)}
+        <div class="nav-group">Tools</div>
+        ${navItems(tools)}
       </nav>
       <div class="rail-foot">
         ${renderUpdate()}
         <span class="engine">Path of Building ${esc(b.pobVersion)} · tree ${esc(b.treeVersion ?? "–")}</span>
         <span class="engine">${versionLabel()}</span>
-        <button class="link" data-action="reset">Load another build</button>
       </div>
     </aside>`;
 }
@@ -696,7 +860,7 @@ function renderBrief() {
   const head = `
     <div class="page-head"><div>
       <h1>Your build</h1>
-      <p>What your numbers mean and what to do, in order. Every number is Path of Building's; every explanation of the game links its source.</p>
+      <p>What to do, in order. Every number is Path of Building's.</p>
     </div></div>`;
   const b = state.brief;
   if (!b || b.status === "running") {
@@ -711,20 +875,18 @@ function renderBrief() {
   const r = b.result;
   const verdict = `<div class="panel brief-verdict"><div class="panel-body">${r.verdict.map((v) => `<p>${esc(v)}</p>`).join("")}</div></div>`;
   const steps = `<div class="section-head"><h2>What to do, in order</h2>${b.withRealistic ? "" : `<span class="meta">Adding the realistic numbers…</span>`}</div>
-    <ol class="plan-steps">${r.steps.map((s, i) => `
-      <li class="panel plan-step">
+    <ol class="panel plan-steps">${r.steps.map((s, i) => `
+      <li class="plan-step">
         <div class="step-n">${i + 1}</div>
         <div class="step-body">
           <h3>${esc(s.title)}</h3>
-          <dl>
-            <dt>Why</dt><dd>${esc(s.why)}</dd>
-            <dt>How</dt><dd>${esc(s.how)}</dd>
-            ${s.gain ? `<dt>Path of Building</dt><dd class="gain">${esc(s.gain)}</dd>` : ""}
-          </dl>
-          ${s.tool || s.source ? `<div class="step-actions">
+          <p class="step-how">${esc(s.how)}</p>
+          ${s.gain ? `<p class="step-gain"><span class="faint">Path of Building:</span> ${esc(s.gain)}</p>` : ""}
+          <div class="step-actions">
+            <details class="step-why"><summary>Why</summary><p>${esc(s.why)}</p></details>
+            ${s.source ? `<button class="link step-source" data-open="${esc(s.source.url)}">${esc(s.source.label)}</button>` : ""}
             ${s.tool ? `<button class="btn small" data-view="${s.tool}">Open ${esc(TOOL_PAGES[s.tool])}</button>` : ""}
-            ${s.source ? `<button class="link" data-open="${esc(s.source.url)}">${esc(s.source.label)}</button>` : ""}
-          </div>` : ""}
+          </div>
         </div>
       </li>`).join("")}
     </ol>`;
@@ -775,7 +937,7 @@ function renderMarket() {
   const head = `
     <div class="page-head"><div>
       <h1>Market timing</h1>
-      <p>What each currency did from this day of past leagues on, measured from GGG's record of every trade on the Currency Exchange. A rule shows only when past leagues agree.</p>
+      <p>What to sell and keep on each day of a league, from every past league's trades.</p>
     </div>
     <div class="seg">
       <button class="${m.mode === "now" ? "on" : ""}" data-market-mode="now">League now</button>
@@ -901,7 +1063,7 @@ function renderAsk() {
   const head = `
     <div class="page-head"><div>
       <h1>Ask the coach</h1>
-      <p>Ask anything about your build. The coach tests changes in Path of Building before recommending them and cites its sources. Numbers it cannot trace are marked.</p>
+      <p>Answers tested in Path of Building, with sources. Numbers it cannot back up are marked.</p>
     </div>${st?.key ? renderModelPicker() : ""}</div>`;
   if (!st) return `<div class="ask-page">${head}</div>`;
   if (!st.key) return `<div class="ask-page">${head}${renderKeySetup()}</div>`;
@@ -1054,7 +1216,7 @@ function renderDiagnosisPage() {
   const o = state.overview;
   const full = stat("Offence", "FullDPS");
   const dmg = full ?? stat("Offence", "CombinedDPS");
-  const hits = (o.groups.find((g) => g.title === "Largest hit survived")?.rows ?? []).slice().sort((a, b) => a.value - b.value);
+  const hits = (o.groups.find((g) => g.title === "Largest hit survived")?.rows ?? []).filter((h) => Number.isFinite(h.value)).sort((a, b) => a.value - b.value);
   const smallest = hits[0];
   const life = stat("Pools", "Life");
   const es = stat("Pools", "EnergyShield");
@@ -1072,11 +1234,13 @@ function renderDiagnosisPage() {
   return `
     <div class="page-head"><div>
       <h1>Diagnosis</h1>
-      <p>What to fix first. Every fix was applied to your build and recalculated by Path of Building.</p>
+      <p>Every problem Path of Building finds, with what each fix is worth.</p>
     </div></div>
     ${verdict}${outdated}
     <div class="tiles">
-      ${tile(full ? "Full DPS" : "Combined DPS", fmt(dmg), o.minionDps ? `Minions ${fmt(o.minionDps)}` : "Main skill")}
+      ${o.minionDps && !dmg
+        ? tile("Minion DPS", fmt(o.minionDps), "Your own skills deal none")
+        : tile(full ? "Full DPS" : "Combined DPS", fmt(dmg), o.minionDps ? `Minions ${fmt(o.minionDps)}` : "Main skill")}
       ${tile("Total EHP", fmt(stat("Pools", "TotalEHP")), "Effective hit pool")}
       ${tile("Smallest max hit", smallest ? fmt(smallest.value) : "–", smallest ? `${smallest.label} damage` : "")}
       ${tile(es && es > (life ?? 0) ? "Energy shield" : "Life", fmt(es && es > (life ?? 0) ? es : life), es && life ? `Life ${fmt(life)} · ES ${fmt(es)}` : es ? "Energy shield only" : "No energy shield")}
@@ -1118,7 +1282,7 @@ function renderStats() {
   return `
     <div class="page-head"><div>
       <h1>Stats</h1>
-      <p>Your build as Path of Building calculates it, with everything those numbers depend on.</p>
+      <p>Every number Path of Building calculated, and what they assume.</p>
     </div></div>
     <div class="grid cols-2">
       <div class="panel">
@@ -1167,7 +1331,7 @@ function renderGear() {
   const head = `
     <div class="page-head"><div>
       <h1>Gear upgrades</h1>
-      <p>Pick a slot. Path of Building measures what every stat that can roll there is worth to your build, then builds a trade search that lists items for sale best first.</p>
+      <p>Pick a slot to see what each stat is worth there, and get a trade search ranked by it.</p>
     </div></div>`;
   if (!g) return head + (state.gearLoading ? `<div class="panel empty">Reading your gear…</div>` : "");
 
@@ -1230,7 +1394,7 @@ function renderItem() {
   const head = `
     <div class="page-head"><div>
       <h1>Check an item</h1>
-      <p>Copy an item in game with Ctrl+C (or from the trade site) and paste it here. Path of Building equips it, exactly as written, in each slot it fits and recalculates your build.</p>
+      <p>Copy an item in game with Ctrl+C and paste it: Path of Building tries it in every slot it fits.</p>
     </div></div>
     <div class="panel" style="margin-bottom:16px"><div class="panel-body" style="padding-top:14px">
       <textarea class="paste item-paste" id="item-paste" spellcheck="false" placeholder="Paste an item here" ${state.busy ? "disabled" : ""}>${esc(state.itemText)}</textarea>
@@ -1351,7 +1515,7 @@ function renderRealistic() {
   const head = `
     <div class="page-head"><div>
       <h1>Realistic numbers</h1>
-      <p>Your numbers assume combat conditions, such as an enemy being shocked. Path of Building switches each one off to show what it is worth. Tick the ones you really keep up in a boss fight: “Keeping yours” then shows your realistic numbers, and the passive tree plan uses the same ticks.</p>
+      <p>Your numbers assume combat conditions, such as an enemy being shocked. Tick the ones you really keep up in a boss fight.</p>
     </div>
     ${!r || stale ? `<button class="btn primary" data-action="realistic" ${state.busy || !conditions.length ? 'aria-disabled="true"' : ""}>${r ? "Update with your ticks" : "Calculate"}</button>` : ""}</div>`;
   if (!conditions.length) return head + `<div class="panel empty">This build assumes no combat conditions, so its numbers already are the realistic ones.</div>`;
@@ -1422,7 +1586,7 @@ function renderPlan() {
   const head = `
     <div class="page-head"><div>
       <h1>Passive tree plan</h1>
-      <p>The best swap for your build, then the best on the improved tree, step by step. Same point count every step; respecs cost only gold.</p>
+      <p>The best passive swaps for your build, step by step, at the same point count.</p>
     </div></div>
     <div class="toolbar" style="margin-bottom:16px">
       <span class="field-label">Goal</span>
@@ -1509,7 +1673,7 @@ function delta(label, change) {
 // ---------------------------------------------------------------- events
 
 document.addEventListener("click", async (event) => {
-  const target = event.target.closest("[data-action],[data-view],[data-goal],[data-steps],[data-loss],[data-slot],[data-trade-goal],[data-open],[data-ask],[data-market-mode],[data-market-sort]");
+  const target = event.target.closest("[data-action],[data-view],[data-goal],[data-steps],[data-loss],[data-slot],[data-trade-goal],[data-open],[data-ask],[data-market-mode],[data-market-sort],[data-saved],[data-forget],[data-pob]");
   if (!target || target.getAttribute("aria-disabled") === "true") return;
   if (target.dataset.view) {
     state.view = target.dataset.view;
@@ -1525,6 +1689,9 @@ document.addEventListener("click", async (event) => {
         && state.overview.assumptions.some((a) => a.kind === "condition")) runRealistic();
     return;
   }
+  if (target.dataset.saved) { openSaved(target.dataset.saved); return; }
+  if (target.dataset.pob) { openPob(target.dataset.pob); return; }
+  if (target.dataset.forget) { forgetSaved(target.dataset.forget); return; }
   if (target.dataset.ask) { askQuestion(target.dataset.ask); return; }
   if (target.dataset.marketMode) { setMarketMode(target.dataset.marketMode); return; }
   if (target.dataset.marketSort) { state.market.sort = target.dataset.marketSort; render(); return; }
@@ -1546,6 +1713,9 @@ document.addEventListener("click", async (event) => {
       return;
     }
     case "reset": return resetBuild();
+    case "reload": return openPob(state.source.path);
+    case "home-all": state.homeAll = true; render(); return;
+    case "example": return loadExample();
     case "ask": return askQuestion(document.getElementById("ask-input")?.value ?? "");
     case "stop-answer":
       target.textContent = "Stopping…";
@@ -1554,7 +1724,7 @@ document.addEventListener("click", async (event) => {
     case "new-conversation": return newConversation();
     case "market-retry": state.market.data = state.market.mode === "start" ? state.market.data : null; state.market.now = null; return loadMarket();
     case "market-all": state.market.all = true; render(); return;
-    case "to-start": state.view = "brief"; state.error = null; render(); return;
+    case "to-start": state.view = "brief"; state.error = null; render(); refreshSaved(); return;
     case "save-key": return saveKey();
     case "remove-key": return removeKey();
     case "realistic": return runRealistic();
@@ -1577,6 +1747,8 @@ document.addEventListener("click", async (event) => {
 document.addEventListener("input", (event) => {
   const id = event.target.id;
   if (id === "item-paste") state.itemText = event.target.value;
+  if (id === "paste") state.pasteDraft = event.target.value;
+  if (id === "home-filter") { state.homeFilter = event.target.value; render(); return; }
   if (id === "ask-input") state.ask.draft = event.target.value;
   if (id === "market-filter") { state.market.filter = event.target.value; render(); return; }
   if (id === "api-key") state.ask.keyDraft = event.target.value;
@@ -1609,7 +1781,7 @@ document.addEventListener("change", (event) => {
 });
 
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && event.target.id === "paste") {
+  if (event.key === "Enter" && event.target.id === "paste") {
     document.querySelector('[data-action="load"]')?.click();
   }
   if (event.key === "Enter" && !event.shiftKey && event.target.id === "ask-input") {
@@ -1622,7 +1794,11 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
+// Back from Path of Building with a newly saved build: list it.
+window.addEventListener("focus", () => { if (!state.overview && !state.busy) refreshSaved(); });
+
 refreshEngine().catch((err) => { state.error = String(err); render(); });
 refreshAsk().catch(() => {});
+refreshSaved();
 checkForUpdate().catch(() => {});
 render();

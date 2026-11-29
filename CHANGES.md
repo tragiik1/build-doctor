@@ -3,6 +3,43 @@
 Running log so any session can pick up where the last stopped.
 Newest first.
 
+## 2026-11-29: Home screen: your builds, no code needed
+
+**Asked:** the first screen asked for a code, as if a poe.ninja code were
+required; UI meh, clarity.
+
+- **Builds from Path of Building, without a code.** PoB2 saves every build as
+  an XML file in `Documents/Path of Building (PoE2)/Builds` (or the "Build
+  save path" from its options, read from its `Settings.xml`). The home screen
+  lists them (subfolders included, last saved first, class, ascendancy and
+  level read from each file's `<Build>` tag) and opens one with a click. The
+  file is read fresh each time and never copied or changed; "Reload" in the
+  side bar reads it again after an edit in PoB, and the list refreshes when
+  the window gets focus. Paths are checked to stay inside the folder.
+  Limitation: a portable PoB that keeps builds in its own folder is not
+  found; such builds still open by code.
+- **Builds opened from a code are kept** (`data/builds`, at most 12, newest
+  first), so each is pasted once; they share the list, marked "from a code",
+  with Remove on hover.
+- **An example build** (maxroll's level 94 Snap Shaman, reproduced exactly by
+  PoB 0.23.1) to see every page without a build of your own.
+- **Home layout:** your builds first (search past 8), then one line for a
+  code or link, then what works without a build (Market timing). Side bar:
+  "Switch build" and "Reload" under the build's name instead of a link at the
+  bottom; the build's file name shown above it.
+- **Clearer pages:** sentence-case labels instead of upper-case micro labels;
+  page intros cut to one line; the side bar split into the build's pages and
+  tools; plan steps as a numbered list (title, how, PoB's number, then "Why"
+  folded away, source link next to the page button).
+- **Fixes found on the way:** with chaos immunity, Diagnosis showed the
+  smallest max hit as "– Chaos damage" (an infinite max hit sorted first); it
+  now skips immune types. A minion build whose own skills deal no damage now
+  shows Minion DPS rather than "Combined DPS 0". The plan no longer lists a
+  resistance fix worth under 5% on every max hit and EHP (the example build's
+  "+1% chaos resistance", +4% chaos max hit, +0.2% EHP, was step 3); it stays
+  on Diagnosis. Steps that send you back to PoB say "save the build and open
+  it here again".
+
 ## 2026-11-29: Market timing: the day's moves, first
 
 **Asked:** less text; only ideas that are really worth it; refine what exists.

@@ -7,6 +7,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod key;
+mod library;
+mod pob_builds;
 mod update;
 
 use std::collections::HashMap;
@@ -24,6 +26,8 @@ use tauri::{AppHandle, Emitter, State};
 
 struct AppState {
     data: DataDir,
+    /// Builds kept from earlier sessions.
+    library: library::Library,
     pool: Mutex<Option<Arc<Pool>>>,
     /// The loaded build, as the user gave it.
     build: Mutex<Option<String>>,
@@ -96,13 +100,63 @@ async fn install_engine(app: AppHandle, state: State<'_, AppState>) -> CommandRe
 
 #[tauri::command]
 async fn load_build(state: State<'_, AppState>, input: String) -> CommandResult<Overview> {
-    let pool = pool(&state)?;
-    let (xml, overview) = blocking(move || {
-        let xml = pob::input::read_build(&input)?;
-        let overview = analysis::overview(&pool, &xml)?;
-        Ok((xml, overview))
-    })
-    .await?;
+    let xml = blocking(move || Ok(pob::input::read_build(&input)?)).await?;
+    open_xml(&state, xml, true).await
+}
+
+/// A kept build, by its id from `saved_builds`.
+#[tauri::command]
+async fn open_saved(state: State<'_, AppState>, id: String) -> CommandResult<Overview> {
+    let xml = state.library.read(&id)?;
+    open_xml(&state, xml, true).await
+}
+
+/// The example build: a level 94 Snap Shaman from maxroll's Build of the
+/// Week, which PoB 0.23.1 reproduces exactly. Not kept with the player's
+/// builds.
+#[tauri::command]
+async fn load_example(state: State<'_, AppState>) -> CommandResult<Overview> {
+    let xml = include_str!("../../../fixtures/builds/maxroll_gd79010q.xml").to_owned();
+    open_xml(&state, xml, false).await
+}
+
+/// The builds saved in Path of Building's own folder, last saved first.
+#[tauri::command]
+async fn pob_builds() -> CommandResult<pob_builds::PobFolder> {
+    blocking(|| Ok(pob_builds::list(pob_builds::folder().as_deref()))).await
+}
+
+/// A build from Path of Building's folder, by its path from `pob_builds`.
+/// Read fresh each time, so a build edited in Path of Building is current;
+/// not copied to the kept builds, since the file is already the player's.
+#[tauri::command]
+async fn open_pob_build(state: State<'_, AppState>, path: String) -> CommandResult<Overview> {
+    let dir = pob_builds::folder().ok_or("Path of Building's builds folder was not found.")?;
+    let xml = blocking(move || Ok(pob_builds::read(&dir, &path)?)).await?;
+    open_xml(&state, xml, false).await
+}
+
+/// The builds kept from earlier, last opened first.
+#[tauri::command]
+fn saved_builds(state: State<'_, AppState>) -> Vec<library::Saved> {
+    state.library.list()
+}
+
+#[tauri::command]
+fn forget_build(state: State<'_, AppState>, id: String) -> CommandResult<()> {
+    state.library.forget(&id)
+}
+
+/// Calculates `xml` and makes it the loaded build; `keep` adds it to the
+/// kept builds.
+async fn open_xml(state: &AppState, xml: String, keep: bool) -> CommandResult<Overview> {
+    let pool = pool(state)?;
+    let calculated = xml.clone();
+    let overview = blocking(move || Ok(analysis::overview(&pool, &calculated)?)).await?;
+    if keep {
+        // Keeping is a convenience: a failure to keep does not stop the build.
+        let _ = state.library.save(&xml, &overview.build);
+    }
     *state.build.lock().map_err(|e| e.to_string())? = Some(xml);
     state.loads.fetch_add(1, Ordering::SeqCst);
     state.gear.lock().map_err(|e| e.to_string())?.clear();
@@ -499,6 +553,7 @@ fn main() {
     }
     tauri::Builder::default()
         .manage(AppState {
+            library: library::Library::new(data.root()),
             data,
             pool: Mutex::new(None),
             build: Mutex::new(None),
@@ -514,6 +569,12 @@ fn main() {
             engine_status,
             install_engine,
             load_build,
+            open_saved,
+            load_example,
+            saved_builds,
+            pob_builds,
+            open_pob_build,
+            forget_build,
             diagnose,
             check_item,
             gear,

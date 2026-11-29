@@ -10,8 +10,10 @@ publish.workspace = true
 [dependencies]
 analysis.workspace = true
 assistant.workspace = true
+dirs = "7"
 market.workspace = true
 pob.workspace = true
+roxmltree.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

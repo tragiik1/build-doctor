@@ -23,7 +23,15 @@ moves an install from there into `data`.
 It updates itself: when a newer release exists it offers "Update and
 restart", checks each download's SHA-256 against the release and swaps the
 app (and `doctor.exe` next to it) in place. Windows 11 already has the
-WebView2 runtime it uses. Then paste a PoB code or link:
+WebView2 runtime it uses.
+
+The home screen lists your builds. Builds you save in Path of Building
+(`Documents\Path of Building (PoE2)\Builds`, or the save path set in its
+options) appear there on their own, newest first, with no code to copy; each
+opens as last saved, and "Reload" reads it again after you change it in PoB.
+A PoB code or a pobb.in, poe.ninja, maxroll or poe2db link works too, and a
+build opened that way is kept in the list. "Open an example build" shows
+everything on a level 94 Shaman without a build of your own. For each build:
 
 - **Your build** (the first page): the coach. What your numbers mean and
   what to do, in order: each step says why (the mechanic, with your
