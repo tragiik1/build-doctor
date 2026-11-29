@@ -3,6 +3,31 @@
 Running log so any session can pick up where the last stopped.
 Newest first.
 
+## 2026-11-29: Item art on Gear upgrades; neutral colours; calmer motion
+
+**Asked:** an icon for each item if a source exists; the colours hurt (like
+Windows' Night light); some animations unwanted.
+
+- **Item art.** Path of Building has none, and GGG's CDN does not serve PoE2
+  art by path (404). poe2db.tw's item pages name each item's art (its
+  `og:image`, `cdn.poe2db.tw/image/Art/2DItems/...`, the game's own file):
+  a unique's own art, or a rare's base type. Gear upgrades shows it on each
+  slot and Check an item on the checked item. Each item is looked up once
+  (its page, then the image, a moment apart) and kept in `data/icons`; an
+  item without art is remembered for a week. Only images under that path,
+  WebP or PNG by their first bytes and under 512 KB, are kept; anything else
+  leaves an empty frame. Checked end to end against a local stand-in for
+  poe2db (this sandbox cannot reach its image host); page names and art
+  paths checked against the real site (Mageblood, Kalandra's Touch,
+  Sirenscale Gloves, Gold Ring, ...).
+- **Neutral colours.** Warm blacks and parchment text are gone: neutral
+  greys and clean white text, with gold kept for accents, rarity colours
+  as in game.
+- **Calmer motion.** Pages and arriving results fade in briefly; no rise,
+  no staggered lists, no lifting cards, no breathing logo, no sheen on
+  bars. Kept: the loader while something is calculated, the sliding page
+  marker, the shimmer of what is loading.
+
 ## 2026-11-29: Accuracy pass: what each sentence claims
 
 **Asked:** keep refining; look for bugs; it must be accurate.

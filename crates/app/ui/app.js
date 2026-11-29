@@ -493,6 +493,28 @@ function showLive() {
 
 // Reads the worn items (instant) the first time the page opens. Not a
 // `run`: it must not replace work in progress.
+// Item art by item or base name: a data: URL, null when there is none, and
+// missing while it is being looked up. Kept for the session.
+const icons = {};
+
+// The name an item's art goes by: a unique's own name, else its base type.
+function iconName(s) {
+  return String(s.rarity).toUpperCase() === "UNIQUE" ? s.item.split(", ")[0] : s.base;
+}
+
+async function loadIcons(names) {
+  const wanted = [...new Set(names.filter((n) => n && !(n in icons)))];
+  if (!wanted.length) return;
+  const found = await invoke("item_icons", { names: wanted }).catch(() => ({}));
+  for (const n of wanted) icons[n] = found[n] ?? null;
+  render();
+}
+
+function iconImg(name) {
+  const src = icons[name];
+  return `<span class="item-icon ${src === undefined ? "loading" : ""}">${src ? `<img src="${src}" alt="">` : ""}</span>`;
+}
+
 // The leagues trading on the Currency Exchange now, most active first: the
 // same names the trade site uses.
 async function loadLeagues() {
@@ -514,6 +536,7 @@ async function openGear() {
   try {
     const result = await invoke("gear");
     state.gear = { slots: result.slots, values: {}, selected: null, copied: false, opened: false };
+    loadIcons(result.slots.map(iconName));
   } catch (err) {
     state.error = String(err);
   } finally {
@@ -589,8 +612,17 @@ async function checkItem() {
   state.itemText = item;
   state.itemCheck = null;
   const result = await run("Checking the item", "Path of Building equips it in each slot it fits and recalculates your build.", () => invoke("check_item", { item }));
-  if (result) state.itemCheck = result;
+  if (result) {
+    state.itemCheck = result;
+    loadIcons([checkedIconName(result)]);
+  }
   render();
+}
+
+// "Name, Base" for named items: a unique's art goes by its name, others by base.
+function checkedIconName(c) {
+  const parts = c.item.split(", ");
+  return String(c.rarity).toUpperCase() === "UNIQUE" ? parts[0] : parts[parts.length - 1];
 }
 
 async function runRealistic() {
@@ -1581,7 +1613,7 @@ function renderGear() {
 
   const slots = `<div class="slot-grid">${g.slots.map((s) => `
     <button class="slot-card ${g.selected === s.slot ? "on" : ""}" data-slot="${esc(s.slot)}" ${state.busy ? 'aria-disabled="true"' : ""}>
-      <span class="slot-name">${esc(s.slot)}</span><span class="slot-item ${rarityClass(s.rarity)}">${esc(s.item.split(", ")[0])}</span><span class="slot-base">${esc(s.base)}</span>
+      ${iconImg(iconName(s))}<span class="slot-text"><span class="slot-name">${esc(s.slot)}</span><span class="slot-item ${rarityClass(s.rarity)}">${esc(s.item.split(", ")[0])}</span><span class="slot-base">${esc(s.base)}</span></span>
     </button>`).join("")}</div>`;
 
   let detail = "";
@@ -1665,7 +1697,7 @@ function renderItem() {
       </div>
     </div>`;
   }).join("");
-  return head + `<div class="item-name ${rarityClass(c.rarity)}">${esc(c.item)}</div>` + unread + `<div class="stack">${slots}</div>`;
+  return head + `<div class="item-head">${iconImg(checkedIconName(c))}<div class="item-name ${rarityClass(c.rarity)}">${esc(c.item)}</div></div>` + unread + `<div class="stack">${slots}</div>`;
 }
 
 function renderDiagnosis() {

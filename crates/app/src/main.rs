@@ -6,6 +6,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod icons;
 mod key;
 mod library;
 mod pob_builds;
@@ -28,6 +29,8 @@ struct AppState {
     data: DataDir,
     /// Builds kept from earlier sessions.
     library: library::Library,
+    /// Item art, kept once fetched.
+    icons: Arc<icons::Icons>,
     pool: Mutex<Option<Arc<Pool>>>,
     /// The loaded build, as the user gave it.
     build: Mutex<Option<String>>,
@@ -150,6 +153,33 @@ struct PobOpened {
 async fn pob_build_saved(path: String) -> CommandResult<u64> {
     let dir = pob_builds::folder().ok_or("Path of Building's builds folder was not found.")?;
     blocking(move || Ok(pob_builds::saved(&dir, &path)?)).await
+}
+
+/// Art for each item or base type in `names` (from poe2db.tw, kept once
+/// fetched), as `data:` URLs; none when poe2db has no art for it. Lookups
+/// not yet kept are made one after another, a moment apart.
+#[tauri::command]
+async fn item_icons(
+    state: State<'_, AppState>,
+    names: Vec<String>,
+) -> CommandResult<HashMap<String, Option<String>>> {
+    let icons = Arc::clone(&state.icons);
+    blocking(move || {
+        let mut out = HashMap::new();
+        for name in names.into_iter().take(40) {
+            if out.contains_key(&name) {
+                continue;
+            }
+            let mut fetched = false;
+            let icon = icons.get(&name, &mut fetched);
+            if fetched {
+                std::thread::sleep(std::time::Duration::from_millis(300));
+            }
+            out.insert(name, icon);
+        }
+        Ok(out)
+    })
+    .await
 }
 
 /// The builds kept from earlier, last opened first.
@@ -591,6 +621,7 @@ fn main() {
     tauri::Builder::default()
         .manage(AppState {
             library: library::Library::new(data.root()),
+            icons: Arc::new(icons::Icons::new(data.root())),
             data,
             pool: Mutex::new(None),
             build: Mutex::new(None),
@@ -612,6 +643,7 @@ fn main() {
             pob_builds,
             open_pob_build,
             pob_build_saved,
+            item_icons,
             forget_build,
             diagnose,
             check_item,

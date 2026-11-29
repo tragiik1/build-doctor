@@ -66,7 +66,7 @@ everything on a level 94 Shaman without a build of your own. For each build:
   resistance penalty that is not the endgame one; PoB's warnings that
   concern skills you use; and what one more skill level of each kind is
   worth.
-- **Gear upgrades**: pick a slot; PoB measures what every stat that can
+- **Gear upgrades** (each item shown with its art, from poe2db.tw): pick a slot; PoB measures what every stat that can
   roll there is worth to your build, then opens a trade search that lists
   items for sale best first. The league defaults to the challenge league
   trading most on the Currency Exchange (GGG's public history, the same names
