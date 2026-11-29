@@ -75,7 +75,8 @@ impl Error {
     }
 }
 
-/// " Still changing: Spirit, SpiritUnreserved, +11794 to Spirit." from the
+/// " Still changing: Spirit, Spirit Unreserved, the item line “+11794 to
+/// Spirit”." from the
 /// changed lines of PoB's saved output ("<PlayerStat stat=\"Spirit\" …/> ->
 /// …", "{enchant}{rune}+11794 to Spirit -> …").
 fn what_changes(changing: &[String]) -> String {
@@ -83,13 +84,15 @@ fn what_changes(changing: &[String]) -> String {
     for line in changing {
         let before = line.split(" -> ").next().unwrap_or(line);
         let name = match before.split_once("stat=\"") {
-            Some((_, rest)) => rest.split('"').next().unwrap_or(rest).to_owned(),
-            None => before
-                .rsplit('}')
-                .next()
-                .unwrap_or(before)
-                .trim()
-                .to_owned(),
+            Some((_, rest)) => words(rest.split('"').next().unwrap_or(rest)),
+            None => {
+                let line = before.rsplit('}').next().unwrap_or(before).trim();
+                if line.is_empty() {
+                    String::new()
+                } else {
+                    format!("the item line “{line}”")
+                }
+            }
         };
         if !name.is_empty() && !names.contains(&name) {
             names.push(name);
@@ -111,6 +114,21 @@ fn what_changes(changing: &[String]) -> String {
     )
 }
 
+/// PoB's stat name in words: "SpiritUnreservedPercent" → "Spirit Unreserved
+/// Percent".
+fn words(stat: &str) -> String {
+    let mut out = String::new();
+    let chars: Vec<char> = stat.chars().collect();
+    for (i, c) in chars.iter().enumerate() {
+        let after_lower = i > 0 && chars[i - 1].is_lowercase();
+        if c.is_uppercase() && after_lower {
+            out.push(' ');
+        }
+        out.push(*c);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -126,8 +144,13 @@ mod tests {
         };
         let text = err.to_string();
         assert!(text.contains("8 times in a row"), "{text}");
+        assert_eq!(
+            words("SpiritUnreservedPercent"),
+            "Spirit Unreserved Percent"
+        );
+        assert_eq!(words("ManaRegenRecovery"), "Mana Regen Recovery");
         assert!(
-            text.ends_with("Still changing: Spirit, +11794 to Spirit."),
+            text.ends_with("Still changing: Spirit, the item line “+11794 to Spirit”."),
             "{text}"
         );
     }

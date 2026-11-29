@@ -777,7 +777,8 @@ function placeIndicator() {
 // How long ago a unix time was, in words.
 function ago(seconds) {
   const s = Date.now() / 1000 - seconds;
-  if (s < 3600) return "just now";
+  if (s < 90) return "just now";
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
   if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
   const d = Math.floor(s / 86400);
   return d === 1 ? "yesterday" : `${d} days ago`;
@@ -1444,7 +1445,9 @@ function inline(text, unverified, sources) {
 // fix first, and where to go next.
 function renderDiagnosisPage() {
   const o = state.overview;
-  const full = stat("Offence", "FullDPS");
+  // As the coach reads it: Full DPS when PoB gives one above zero, else the
+  // main skill's combined DPS.
+  const full = stat("Offence", "FullDPS") > 0 ? stat("Offence", "FullDPS") : null;
   const dmg = full ?? stat("Offence", "CombinedDPS");
   const hits = (o.groups.find((g) => g.title === "Largest hit survived")?.rows ?? []).filter((h) => Number.isFinite(h.value)).sort((a, b) => a.value - b.value);
   const smallest = hits[0];
@@ -1997,6 +2000,12 @@ document.addEventListener("input", (event) => {
     state.trade[id === "league" ? "league" : "maxPrice"] = event.target.value;
     tradeChanged();
   }
+});
+
+// The clear button of a search field sends "search", not always "input".
+document.addEventListener("search", (event) => {
+  if (event.target.id === "home-filter") { state.homeFilter = event.target.value; render(); }
+  if (event.target.id === "market-filter") { state.market.filter = event.target.value; render(); }
 });
 
 document.addEventListener("change", (event) => {

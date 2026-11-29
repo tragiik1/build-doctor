@@ -120,7 +120,7 @@ pub fn brief(overview: &Overview, diagnosis: &Diagnosis, realistic: Option<&Real
     }
     // The weakest hit type, when it lags far behind the rest and no
     // resistance step above already covers it.
-    if let Some(step) = weak_point_step(&stats, &steps) {
+    if let Some(step) = weak_point_step(&stats, &steps, &gains) {
         steps.push(step);
     }
     // 3. Damage: accuracy, then skill levels.
@@ -178,13 +178,17 @@ impl Stats<'_> {
 
     /// The build's damage number and its name.
     fn damage(&self) -> (f64, &'static str) {
-        match self.get("FullDPS").filter(|v| *v > 0.0) {
-            Some(v) => (v, "Full DPS"),
-            None => (
-                self.get("CombinedDPS").unwrap_or(0.0) + self.0.minion_dps.unwrap_or(0.0),
-                "DPS",
-            ),
+        if let Some(v) = self.get("FullDPS").filter(|v| *v > 0.0) {
+            return (v, "Full DPS");
         }
+        let own = self.get("CombinedDPS").unwrap_or(0.0);
+        let minions = self.0.minion_dps.unwrap_or(0.0);
+        let label = match (own > 0.0, minions > 0.0) {
+            (false, true) => "DPS, all of it from your minions",
+            (true, true) => "DPS, your minions' included",
+            _ => "DPS",
+        };
+        (own + minions, label)
     }
 
     /// Max hit per damage type, smallest first, finite values only.
@@ -246,14 +250,20 @@ fn verdict(
             .get("TotalEHP")
             .map(|e| format!(" Your effective hit pool is {}.", number(e)))
             .unwrap_or_default();
-        out.push(format!(
-            "The biggest single hit you survive is {} {} damage; {} is your weakest point, against {} for {}.{ehp}",
-            number(weak.1),
-            weak.0.to_lowercase(),
-            weak.0.to_lowercase(),
-            number(strong.1),
-            strong.0.to_lowercase(),
-        ));
+        out.push(if weak.1 == strong.1 {
+            format!(
+                "The biggest single hit you survive is {} of any damage type.{ehp}",
+                number(weak.1)
+            )
+        } else {
+            format!(
+                "The biggest single hit you survive is {} {} damage, your weakest point; against {} you survive {}.{ehp}",
+                number(weak.1),
+                weak.0.to_lowercase(),
+                types_at(&hits, strong.1),
+                number(strong.1),
+            )
+        });
     }
     if let Some(step) = first {
         out.push(format!("First priority: {}.", lowercase_first(&step.title)));
@@ -420,7 +430,7 @@ fn resistance_step(f: &Finding, stats: &Stats<'_>) -> Option<Step> {
 }
 
 /// The damage type whose max hit lags far behind the next one.
-fn weak_point_step(stats: &Stats<'_>, steps: &[Step]) -> Option<Step> {
+fn weak_point_step(stats: &Stats<'_>, steps: &[Step], gains: &[&Finding]) -> Option<Step> {
     let hits = stats.max_hits();
     let (weak, next) = (hits.first()?, hits.get(1)?);
     if weak.1 >= next.1 * WEAK_POINT {
@@ -434,16 +444,33 @@ fn weak_point_step(stats: &Stats<'_>, steps: &[Step]) -> Option<Step> {
     }) {
         return None;
     }
-    let (layers, source) = if weak.0 == "Physical" {
-        (
-            "Armour reduces physical hits (more against many small hits than one big one), evasion lets you avoid hits, and more life or energy shield raises every max hit.",
-            Some(ARMOUR),
+    // Whether the diagnosis found this resistance below its maximum (a fix
+    // too small to be a step of its own).
+    let below_max = gains
+        .iter()
+        .find(|f| f.title.starts_with(&format!("{} resistance ", weak.0)));
+    let layers = if weak.0 == "Physical" {
+        "Armour reduces physical hits (more against many small hits than one big one), evasion lets you avoid hits, and more life or energy shield raises every max hit.".to_owned()
+    } else if let (Some(f), Some(now)) = (below_max, stats.get(&format!("{}Resist", weak.0))) {
+        let max = f
+            .title
+            .rsplit("maximum ")
+            .next()
+            .unwrap_or("")
+            .trim_end_matches('%');
+        format!(
+            "Your {lower} resistance is {}%, below its {max}% maximum: Diagnosis shows what raising it is worth. Larger pools (life, energy shield) raise it too.",
+            plain(now)
         )
     } else {
-        (
-            "Your resistance to it is already at its maximum, so more maximum resistance or larger pools (life, energy shield) are what raise it.",
-            Some(if weak.0 == "Chaos" { CHAOS } else { RESISTANCE }),
-        )
+        "Your resistance to it is already at its maximum, so more maximum resistance or larger pools (life, energy shield) are what raise it.".to_owned()
+    };
+    let source = if weak.0 == "Physical" {
+        ARMOUR
+    } else if weak.0 == "Chaos" {
+        CHAOS
+    } else {
+        RESISTANCE
     };
     Some(Step {
         title: format!("Shore up {lower} hits"),
@@ -451,13 +478,24 @@ fn weak_point_step(stats: &Stats<'_>, steps: &[Step]) -> Option<Step> {
             "Your smallest max hit is {lower}: {}, against {} for {}. One {lower} hit bigger than that kills you from full, so it is the hit to fear. {layers}",
             number(weak.1),
             number(next.1),
-            next.0.to_lowercase()
+            types_at(&hits[1..], next.1)
         ),
         how: "On Gear upgrades, rank by Survival: for each slot it shows which stats raise your max hits and EHP the most.".into(),
         gain: None,
         tool: Some("gear"),
-        source,
+        source: Some(source),
     })
+}
+
+/// The damage types whose max hit is `value`, in words: "fire and lightning".
+fn types_at(hits: &[(&'static str, f64)], value: f64) -> String {
+    let names: Vec<String> = hits
+        .iter()
+        .filter(|(_, v)| *v == value)
+        .map(|(t, _)| t.to_lowercase())
+        .collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    list(&names)
 }
 
 fn accuracy_step(f: &Finding) -> Step {
@@ -583,6 +621,19 @@ fn damage_points(
     realistic: Option<&Realistic>,
 ) -> Vec<Point> {
     let (dmg, label) = stats.damage();
+    if dmg <= 0.0 {
+        return vec![Point {
+            title: "No damage calculated".into(),
+            text: format!(
+                "Path of Building calculates no damage for {}, so there is nothing here to break down.",
+                overview
+                    .build
+                    .main_skill
+                    .as_deref()
+                    .unwrap_or("the main skill")
+            ),
+        }];
+    }
     let mut out = vec![Point {
         title: format!("{} {label}", number(dmg)),
         text: format!(
@@ -925,6 +976,90 @@ mod tests {
         // The example build's chaos fix: +4.0% max hit, +0.2% EHP.
         assert!(!worth_a_step(&fix(4.0, 0.2)));
         assert!(worth_a_step(&fix(43.2, 4.7)));
+    }
+
+    fn overview_with(rows: &[(&'static str, f64)]) -> Overview {
+        use crate::BuildInfo;
+        use crate::overview::{Reproduction, StatGroup, StatRow};
+        Overview {
+            build: BuildInfo {
+                class: "Witch".into(),
+                ascendancy: None,
+                level: Some(90),
+                main_skill: Some("Spark".into()),
+                tree_version: None,
+                latest_tree_version: None,
+                tree_outdated: false,
+                pob_version: "0.23.1".into(),
+            },
+            groups: vec![StatGroup {
+                title: "Test",
+                rows: rows
+                    .iter()
+                    .map(|(stat, value)| StatRow {
+                        stat,
+                        label: stat,
+                        value: *value,
+                        exact: value.to_string(),
+                    })
+                    .collect(),
+            }],
+            minion_dps: None,
+            assumptions: Vec::new(),
+            unsupported: Vec::new(),
+            warnings: Vec::new(),
+            reproduction: Reproduction {
+                saved: 0,
+                differences: Vec::new(),
+            },
+            xml: String::new(),
+        }
+    }
+
+    #[test]
+    fn names_tied_damage_types_together() {
+        let hits = [("Physical", 10.0), ("Fire", 30.0), ("Lightning", 30.0)];
+        assert_eq!(types_at(&hits, 30.0), "fire and lightning");
+        assert_eq!(types_at(&hits, 10.0), "physical");
+    }
+
+    #[test]
+    fn a_weak_resistance_below_its_maximum_is_not_called_maxed() {
+        use crate::diagnose::Severity;
+        let overview = overview_with(&[
+            ("PhysicalMaximumHitTaken", 20_000.0),
+            ("FireMaximumHitTaken", 20_000.0),
+            ("ColdMaximumHitTaken", 20_000.0),
+            ("LightningMaximumHitTaken", 20_000.0),
+            ("ChaosMaximumHitTaken", 5_000.0),
+            ("ChaosResist", 74.0),
+        ]);
+        let stats = Stats(&overview);
+        // A fix too small to be a step of its own.
+        let small = Finding {
+            severity: Severity::Gain,
+            title: "Chaos resistance 74%, maximum 75%".into(),
+            detail: None,
+            fix: Some("+1% to Chaos Resistance".into()),
+            effects: Vec::new(),
+            rolls_on: Vec::new(),
+        };
+        let step = weak_point_step(&stats, &[], &[&small]).unwrap();
+        assert!(
+            step.why
+                .contains("chaos resistance is 74%, below its 75% maximum"),
+            "{}",
+            step.why
+        );
+        assert!(!step.why.contains("already at its maximum"));
+        assert!(
+            step.why.contains("physical, fire, cold and lightning"),
+            "{}",
+            step.why
+        );
+        // Without the finding, the resistance is at its maximum.
+        let maxed = weak_point_step(&stats, &[], &[]).unwrap();
+        assert!(maxed.why.contains("already at its maximum"));
     }
 
     #[test]

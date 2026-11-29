@@ -3,6 +3,36 @@
 Running log so any session can pick up where the last stopped.
 Newest first.
 
+## 2026-11-29: Accuracy pass: what each sentence claims
+
+**Asked:** keep refining; look for bugs; it must be accurate.
+
+Ran the coach on every sample build and read each claim against PoB's
+numbers (the precision gate: 105 of 105 stats exact on PoB 0.23.1).
+
+- **A false "already at its maximum".** The "Shore up <type> hits" step
+  said a resistance was at its maximum whenever no resistance step was in
+  the plan. Since small fixes stay off the plan, that could be false (chaos
+  74% of 75%). It now reads PoB's finding: "Your chaos resistance is 74%,
+  below its 75% maximum: Diagnosis shows what raising it is worth." Test
+  added.
+- **Ties named one way here and another there.** With fire and lightning
+  both at 27,475, the summary said "lightning" and the step said "fire". Both
+  now name every type at that value ("fire, cold and lightning"); the
+  summary says "against fire, cold and lightning you survive 11,266" rather
+  than an ambiguous "against 11,266 for lightning".
+- **Minion damage labelled as yours.** "Your damage at 212,147 DPS" for a
+  build whose own skills deal none now says "all of it from your minions"
+  (or "your minions' included" when both deal damage).
+- **"0 DPS" left in "How your build works"** for a build PoB gives no damage:
+  now "No damage calculated" with the reason.
+- Diagnosis's damage tile follows the coach's rule exactly (Full DPS only
+  when above zero, else the main skill's).
+- "Saved just now" meant anything under an hour; now minutes.
+- The "numbers keep changing" error names stats in words ("Spirit
+  Unreserved") and item lines as item lines.
+- Clearing a search field with its × now always clears the list.
+
 ## 2026-11-29: The look: PoE2's panels, calm motion, and fixes found on the way
 
 **Asked:** polish the UI; loading and other animations themed on PoE2, clean
