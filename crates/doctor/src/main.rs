@@ -486,9 +486,9 @@ fn run(cli: Cli) -> AnyResult<ExitCode> {
             // The pool is gone: the audit's engines are new ones.
             let audit = analysis::audit(&install, jobs, &xml, &diagnosis, &realistic)?;
             if cli.json {
-                print_json(&audit)?;
+                let printed = print_json(&audit)?;
                 return Ok(if audit.counts().1 == 0 {
-                    ExitCode::SUCCESS
+                    printed
                 } else {
                     ExitCode::FAILURE
                 });
