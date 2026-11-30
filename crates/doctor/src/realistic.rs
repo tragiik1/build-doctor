@@ -78,11 +78,15 @@ pub fn run(pool: &Pool, xml: &str, kept: &[String]) -> AnyResult<ExitCode> {
     println!();
     for c in &moving {
         let a = &c.condition;
-        let label = if a.value == "yes" {
+        let mut label = if a.value == "yes" {
             a.label.clone()
         } else {
             format!("{} = {}", a.label, one_line(&a.value))
         };
+        if let Some(fallback) = &a.fallback {
+            // Switched off, PoB counts its own default number.
+            label = format!("{label} (off: {fallback})");
+        }
         print!(
             "{}{:<49}",
             if c.kept { "kept " } else { "     " },

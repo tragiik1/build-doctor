@@ -4,6 +4,7 @@
 import { esc, fmt, pct, signed, pointChange, tone, sameSet, oneLine } from "./lib/format.js";
 import { morphChildren } from "./lib/morph.js";
 import { markdown } from "./lib/markdown.js";
+import { compareWithGame } from "./lib/compare.js";
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -28,6 +29,8 @@ const state = {
   steps: 5,
   maxLoss: 0,            // % of the other side the plan may give up; null = any
   plan: null,
+  audit: null,            // the maths check: { working } or { result } or { error }
+  game: {},              // numbers typed from the in-game character panel, by PoB stat
   copied: false,
   app: null,             // { version, commit }
   update: null,          // { release, status: "available" | "installing" | "error", progress, error }
@@ -592,6 +595,20 @@ function checkedIconName(c) {
   return String(c.rarity).toUpperCase() === "UNIQUE" ? parts[0] : parts[parts.length - 1];
 }
 
+// The maths check runs beside other work: it uses engines of its own.
+async function runAudit() {
+  const seq = state.loadSeq;
+  state.audit = { working: true };
+  render();
+  try {
+    const result = await invoke("audit");
+    if (seq === state.loadSeq) state.audit = { result };
+  } catch (err) {
+    if (seq === state.loadSeq) state.audit = { error: String(err) };
+  }
+  render();
+}
+
 async function runRealistic() {
   const kept = [...state.kept];
   const result = await run("Testing each condition", "Path of Building recalculates the build with every assumed condition switched off, one at a time.", () => invoke("realistic", { kept }));
@@ -621,6 +638,8 @@ function resetBuild() {
   state.brief = null;
   state.realistic = null;
   state.plan = null;
+  state.game = {};
+  state.audit = null;
   state.error = null;
   state.view = "brief";
   refreshSaved();
@@ -874,9 +893,9 @@ function renderRail() {
       </div>
       <nav class="nav">
         <span class="nav-mark" data-measured aria-hidden="true"></span>
-        <button class="${state.view === "ask" ? "active" : ""}" data-view="ask" title="Questions about items, gems, mechanics and the market"><span>Ask the coach</span><small>${state.ask.working ? "…" : ""}</small></button>
-        <button class="${state.view === "market" ? "active" : ""}" data-view="market" title="What to sell, hold and buy on each day of a league"><span>Market timing</span><small></small></button>
-        <button class="${state.view === "overlay" ? "active" : ""}" data-view="overlay" title="Item checks and your build over the game"><span>In-game overlay</span><small>${state.overlayOn ? "" : "off"}</small></button>
+        <button class="${state.view === "ask" ? "active" : ""}" data-view="ask" title="Questions about items, gems, mechanics and the market · Ctrl+1"><span>Ask the coach</span><small>${state.ask.working ? "…" : ""}</small></button>
+        <button class="${state.view === "market" ? "active" : ""}" data-view="market" title="What to sell, hold and buy on each day of a league · Ctrl+2"><span>Market timing</span><small></small></button>
+        <button class="${state.view === "overlay" ? "active" : ""}" data-view="overlay" title="Item checks and your build over the game · Ctrl+3"><span>In-game overlay</span><small>${state.overlayOn ? "" : "off"}</small></button>
       </nav>
       <div class="rail-foot">
         ${renderUpdate()}
@@ -901,7 +920,8 @@ function renderRail() {
     ["market", "Market timing", "What to sell, hold and buy on each day of a league", ""],
     ["overlay", "In-game overlay", "Item checks and your build over the game", state.overlayOn ? "" : "off"],
   ];
-  const navItems = (items) => items.map(([id, label, hint, note]) => `<button class="${state.view === id ? "active" : ""}" data-view="${id}" title="${esc(hint)}"><span>${label}</span><small>${esc(note)}</small></button>`).join("");
+  // Ctrl+1 to Ctrl+9 go to the pages in this order.
+  const navItems = (items, first) => items.map(([id, label, hint, note], i) => `<button class="${state.view === id ? "active" : ""}" data-view="${id}" title="${esc(hint)}${first + i <= 9 ? ` · Ctrl+${first + i}` : ""}"><span>${label}</span><small>${esc(note)}</small></button>`).join("");
   return `
     <aside class="rail">
       <div class="wordmark">${MARK}Build Doctor</div>
@@ -918,9 +938,9 @@ function renderRail() {
       </div>
       <nav class="nav">
         <span class="nav-mark" data-measured aria-hidden="true"></span>
-        ${navItems(build)}
+        ${navItems(build, 1)}
         <div class="nav-group">Tools</div>
-        ${navItems(tools)}
+        ${navItems(tools, build.length + 1)}
       </nav>
       <div class="rail-foot">
         ${renderUpdate()}
@@ -1442,6 +1462,8 @@ function renderStats() {
         </table></div>
       </div>
       <div class="stack">
+        ${renderGameCompare(o)}
+        ${renderAudit()}
         <div class="panel">
           <div class="panel-head"><h2>Assumed conditions</h2><span class="meta">${conditions.length ? `${conditions.length} · <button class="link" data-view="realistic">see what they are worth</button>` : "none"}</span></div>
           <div class="panel-body">${conditions.length ? assumptionList(conditions) : `<div class="muted">The build's numbers assume no combat conditions.</div>`}</div>
@@ -1459,6 +1481,60 @@ function renderStats() {
         </div>
       </div>
     </div>`;
+}
+
+// Proof that the what-if numbers are Path of Building's own.
+function renderAudit() {
+  const a = state.audit;
+  let body;
+  if (!a) {
+    body = `<button class="btn small" data-action="audit">Check the maths</button>`;
+  } else if (a.working) {
+    body = `<div class="working"><span class="spinner"></span>Recalculating every what-if from an edited build file. About a minute.</div>`;
+  } else if (a.error) {
+    body = `<div class="error">${esc(a.error)}</div><button class="btn small" data-action="audit" style="margin-top:10px">Try again</button>`;
+  } else {
+    const checks = a.result.checks;
+    const numbers = checks.reduce((n, c) => n + c.numbers.length, 0);
+    const wrong = checks.flatMap((c) => c.numbers.filter((x) => !x.matches).map((x) => ({ what: c.what, ...x })));
+    body = wrong.length
+      ? `<div class="verdict warn"><strong>${wrong.length} of ${numbers} numbers differ</strong></div>
+         <ul class="lines audit-off">${wrong.map((w) => `<li><span>${esc(w.what)}<div class="item">${esc(w.label)}: shown ${fmt(w.shown)}, from the file ${w.fresh == null ? "none" : fmt(w.fresh)}</div></span></li>`).join("")}</ul>`
+      : `<div class="audit-ok"><strong class="pos">All ${numbers} numbers are exact</strong><span class="muted">${checks.length} what-ifs, each redone from an edited build file in a fresh Path of Building.</span></div>`;
+    if (a.result.notSaveable.length) body += `<div class="faint audit-note">Not redone (no build file can switch ${a.result.notSaveable.length === 1 ? "it" : "them"} off): ${a.result.notSaveable.map(esc).join("; ")}</div>`;
+  }
+  return `<div class="panel">
+    <div class="panel-head"><h2>Check the maths</h2><span class="meta">fixes, skill levels, conditions</span></div>
+    <div class="panel-body">
+      <p class="muted compare-intro">Build Doctor works its what-ifs out quickly in memory. This redoes each one the slow way: the change written into a copy of the build file, loaded into a fresh Path of Building, every number compared exactly.</p>
+      ${body}
+    </div>
+  </div>`;
+}
+
+// The in-game character panel's numbers against Path of Building's.
+function renderGameCompare(o) {
+  const c = compareWithGame(o, state.game);
+  const unit = (stat) => (/Resist/.test(stat) ? "%" : "");
+  const result = (r) => {
+    if (r.match == null) return "";
+    if (r.match) return `<span class="pos">Same</span>`;
+    const d = Math.round(r.diff);
+    return `<span class="differs">${d > 0 ? "+" : "−"}${fmt(Math.abs(d))}${unit(r.stat)}</span>`;
+  };
+  const status = !c.entered ? "type what the game shows"
+    : c.off ? `<span class="differs">${c.off} of ${c.entered} differ</span>` : `<span class="pos">${c.entered} of ${c.entered} match</span>`;
+  return `<div class="panel">
+    <div class="panel-head"><h2>Compare with the game</h2><span class="meta">${status}</span></div>
+    <div class="panel-body">
+      <p class="muted compare-intro">Open your character panel in game (C) and type its numbers. Matching numbers mean every number here is about your character.</p>
+      <table class="kv compare">
+        <tr class="head"><td></td><td>Path of Building</td><td>In game</td><td></td></tr>
+        ${c.rows.map((r) => `<tr><td class="muted">${esc(r.label)}</td><td>${fmt(r.pob)}${unit(r.stat)}</td><td><input class="input" id="game-${r.stat}" value="${esc(state.game[r.stat] ?? "")}" inputmode="decimal" autocomplete="off" aria-label="${esc(r.label)} in game"></td><td class="result">${result(r)}</td></tr>`).join("")}
+      </table>
+      ${c.reasons.length ? `<div class="compare-why"><div class="label">What can explain it</div><ul>${c.reasons.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
+    </div>
+  </div>`;
 }
 
 const GOALS = [["damage", "Damage"], ["survival", "Survival"], ["balanced", "Both"]];
@@ -1726,6 +1802,8 @@ function condNote(a) {
   const parts = [];
   if (a.section !== a.label) parts.push(esc(a.section));
   if (a.value !== "yes") parts.push(esc(oneLine(a.value)));
+  // Cleared, PoB counts its own default number rather than none.
+  if (a.fallback != null) parts.push(`switched off, Path of Building counts ${esc(a.fallback)}`);
   return parts.join(" · ");
 }
 
@@ -1896,6 +1974,7 @@ document.addEventListener("click", async (event) => {
     case "remove-key": return removeKey();
     case "realistic": return runRealistic();
     case "check-item": return checkItem();
+    case "audit": return runAudit();
     case "open-trade": return openTrade();
     case "copy-trade": return copyTrade();
     case "plan": return runPlan();
@@ -1914,6 +1993,7 @@ document.addEventListener("click", async (event) => {
 document.addEventListener("input", (event) => {
   const id = event.target.id;
   if (id === "item-paste") state.itemText = event.target.value;
+  if (id.startsWith("game-")) { state.game[id.slice(5)] = event.target.value; render(); return; }
   if (id === "paste") state.pasteDraft = event.target.value;
   if (id === "home-filter") { state.homeFilter = event.target.value; render(); return; }
   if (id === "ask-input") state.ask.draft = event.target.value;
@@ -1954,6 +2034,15 @@ document.addEventListener("change", (event) => {
 });
 
 document.addEventListener("keydown", (event) => {
+  // Ctrl+1 to Ctrl+9: the sidebar's pages, top to bottom.
+  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && /^[1-9]$/.test(event.key)) {
+    const page = document.querySelectorAll(".rail .nav button[data-view]")[Number(event.key) - 1];
+    if (page) {
+      event.preventDefault();
+      page.click();
+    }
+    return;
+  }
   if (event.key === "Enter" && event.target.id === "paste") {
     document.querySelector('[data-action="load"]')?.click();
   }

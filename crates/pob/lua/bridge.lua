@@ -311,6 +311,26 @@ local function assumptionKind(section, varData)
 	return "condition"
 end
 
+-- How a saved build switches an option off, the way bd_without_config does
+-- by clearing it: nothing (no saved value means PoB's default, which already
+-- leaves it off), a value to save ("boolean", "false"), or "none" when no
+-- saved value does (PoB's default turns it on and every value applies).
+local function offInput(varData)
+	local default = varData.defaultState
+	if varData.defaultIndex and varData.list then
+		default = varData.list[varData.defaultIndex].val
+	end
+	if default == nil or (varData.type == "check" and default == false)
+		or (varData.type == "count" and default == 0) then
+		return nil, nil
+	elseif varData.type == "check" then
+		return "boolean", "false"
+	elseif varData.type == "count" then
+		return "number", "0"
+	end
+	return "none", nil
+end
+
 local function displayValue(varData, value)
 	if varData.type == "list" then
 		for _, entry in ipairs(varData.list or { }) do
@@ -342,9 +362,24 @@ function bd_assumptions()
 			local relevant = control and control:GetProperty("shown")
 			if value ~= nil and value ~= false and value ~= "" and relevant then
 				local label = StripEscapes(tostring(varData.label or "")):gsub(":%s*$", "")
+				local offAttr, offValue = offInput(varData)
+				-- An option PoB cannot switch off (a pick-one list, say) is a
+				-- choice of how the fight is calculated, not a condition kept up.
+				local kind = offAttr == "none" and "scenario" or assumptionKind(section, varData)
+
+				-- A cleared number falls back to PoB's placeholder for it.
+				local fallback = configTab.placeholder[varData.var]
+				local numeric = varData.type == "count" or varData.type == "integer"
+					or varData.type == "countAllowZero" or varData.type == "float"
+				if not numeric or fallback == nil or (fallback == 0 and varData.type == "count") then
+					fallback = nil
+				end
 				out[#out + 1] = {
+					fallback = fallback and tostring(fallback),
+					offAttr = offAttr,
+					offValue = offValue,
 					var = varData.var,
-					kind = assumptionKind(section, varData),
+					kind = kind,
 					section = section,
 					label = label ~= "" and label or section,
 					value = displayValue(varData, value),

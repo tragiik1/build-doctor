@@ -68,6 +68,24 @@ pub struct Assumption {
     pub section: String,
     pub label: String,
     pub value: String,
+    /// How a saved build switches it off, as clearing it does.
+    pub off: SwitchOff,
+    /// The number PoB uses instead when it is cleared (its placeholder),
+    /// when there is one: cleared is not always none.
+    pub fallback: Option<String>,
+}
+
+/// How a build file switches a config option off.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SwitchOff {
+    /// Leaving it out: PoB's default leaves it off.
+    Remove,
+    /// Saving this value (`attr` is "boolean" or "number"): PoB's default
+    /// turns it on.
+    Set { attr: String, value: String },
+    /// No saved value does: PoB's default turns it on and every value
+    /// applies. Only clearing it in PoB, for that session, switches it off.
+    NotSaveable,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -354,12 +372,22 @@ impl Engine {
                     "scenario" => AssumptionKind::Scenario,
                     _ => AssumptionKind::Condition,
                 };
+                let off = match (
+                    row.get::<Option<String>>("offAttr")?,
+                    row.get::<Option<String>>("offValue")?,
+                ) {
+                    (None, _) => SwitchOff::Remove,
+                    (Some(attr), Some(value)) => SwitchOff::Set { attr, value },
+                    (Some(_), None) => SwitchOff::NotSaveable,
+                };
                 Ok(Assumption {
                     var: row.get("var")?,
                     kind,
                     section: row.get("section")?,
                     label: row.get("label")?,
                     value: row.get("value")?,
+                    off,
+                    fallback: row.get("fallback")?,
                 })
             })
             .collect()

@@ -449,6 +449,39 @@ async fn realistic(state: State<'_, AppState>, kept: Vec<String>) -> CommandResu
     Ok(realistic)
 }
 
+/// Redoes every what-if the open build's diagnosis and realistic numbers
+/// use from an edited build file, in fresh engines, and compares each number.
+#[tauri::command]
+async fn audit(state: State<'_, AppState>) -> CommandResult<analysis::Audit> {
+    let xml = build(&state)?;
+    let cached = state.cached(&xml);
+    let pool = pool(&state)?;
+    let install = pool.install().clone();
+    blocking(move || {
+        let diagnosis = match cached.diagnosis {
+            Some(d) => d,
+            None => analysis::diagnose(&pool, &xml)?,
+        };
+        let realistic = match cached.realistic {
+            Some(r) => r,
+            None => analysis::realistic(&pool, &xml, &[])?,
+        };
+        // Two engines of its own: the pool's are never used, so nothing a
+        // what-if did can carry over, and memory stays modest.
+        Ok(analysis::audit(
+            &install,
+            AUDIT_ENGINES,
+            &xml,
+            &diagnosis,
+            &realistic,
+        )?)
+    })
+    .await
+}
+
+/// Fresh engines the audit starts (each holds a PoB of its own).
+const AUDIT_ENGINES: usize = 2;
+
 #[tauri::command]
 async fn plan(
     app: AppHandle,
@@ -777,6 +810,13 @@ fn main() {
             stop_answer: Arc::new(AtomicBool::new(false)),
         })
         .plugin(tauri_plugin_opener::init())
+        // The main window opens where it was last closed, at its size. The
+        // overlay always goes to its own place.
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_denylist(&[overlay::LABEL])
+                .build(),
+        )
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_shortcuts([overlay::HOTKEY, overlay::SEARCH_HOTKEY])
@@ -835,6 +875,7 @@ fn main() {
             open_link,
             coach,
             realistic,
+            audit,
             plan,
             cancel_plan,
             market,

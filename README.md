@@ -129,6 +129,7 @@ doctor realistic <build> --keep shocked --keep "skill recently"
 doctor todo <build> [--keep …]        # passive tree plan: best point-neutral swaps, step by step
 doctor todo <build> --goal survival --export plan.pob
                                       # ...for survival, final tree saved as a PoB code
+doctor audit <build> [--all]          # redo every what-if from an edited build file and compare
 doctor verify                         # precision gate over fixtures/
 doctor verify --sweep                 # which PoB releases reproduce which fixtures
 ```
@@ -145,6 +146,20 @@ stats to equal the stats the PoB2 app saved in it, string for string. A build
 whose numbers keep changing between recalculations (a PoB bug), or that PoB
 cannot load properly (for example an unknown passive tree), is refused with
 PoB's reason, never reported.
+
+`doctor audit` checks Build Doctor's own numbers. The app works its
+what-ifs out in memory (a resistance raised, a skill level added, a combat
+condition switched off) and puts the build back each time. The audit redoes
+each one the slow way: it writes the change into a copy of the build file
+(the line in Custom Modifiers, or the option saved switched off) and loads
+that file into fresh PoB engines that never ran a what-if. Every number must
+be equal, not close. The app runs the same check from Stats, Check the maths.
+
+Stats also has Compare with the game: type the numbers from the in-game
+character panel and it shows which match PoB, and what in the build can
+explain the ones that do not (its resistance penalty setting, mods PoB
+cannot read, conditions PoB counts as always on, a build older than the
+character).
 
 `doctor check` also shows what every number depends on: the configuration
 the build assumes (enemy Shocked, Frozen, boss type …) and the item mods PoB

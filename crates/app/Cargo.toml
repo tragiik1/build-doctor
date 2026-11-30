@@ -22,6 +22,7 @@ ureq.workspace = true
 tauri = { version = "2.12", features = [] }
 tauri-plugin-opener = "2"
 tauri-plugin-global-shortcut = "2"
+tauri-plugin-window-state = "2"
 # The overlay: told when the clipboard changes (Ctrl+C on an item in game),
 # then reads the text.
 clipboard-master = "4"

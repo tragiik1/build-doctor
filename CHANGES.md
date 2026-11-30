@@ -3,6 +3,59 @@
 Running log so any session can pick up where the last stopped.
 Newest first.
 
+## 2026-11-30: Proving the numbers: maths check, compare with the game
+
+**Asked:** keep improving, even small things; smooth, fast, precise; how
+can we confirm the data is actually accurate?
+
+Three layers, each now checkable:
+
+1. **PoB's own maths against the game's:** the precision gate (`doctor
+   verify`), unchanged: PoB's fresh numbers equal the ones the PoB app saved,
+   string for string.
+2. **Build Doctor's what-ifs against PoB:** new. The app works what-ifs out
+   in memory (resistance raised, skill level added, condition switched off)
+   and puts the build back each time. `doctor audit <build>` and the app's
+   Stats → Check the maths redo every one the slow way: the change written
+   into a copy of the build file (`config_xml::with_custom_mods`, or the
+   option saved switched off), loaded into fresh engines that never ran a
+   what-if, every number compared for exact equality.
+3. **PoB against the character in game:** new. Stats → Compare with the
+   game: type the character panel's numbers; each row says Same or the
+   difference, and the reasons listed are facts about the build (all three
+   elemental resistances off by the same amount → the resistance penalty
+   setting, mods PoB cannot read, conditions counted as always on, an
+   outdated tree, a build older than the character).
+
+**What the audit found, and the fixes:**
+
+- Run over all 20 builds here. Two disagreed (Lightning Arrow Deadeye and
+  a fixture Infernalist): options PoB turns *on* by default ("seconds since
+  Inevitable Crit" = 10, "Are you in Demon Form?" = yes). Clearing one in
+  memory and leaving it out of a file are not the same: on load PoB puts its
+  default back. The bridge now reports, per option, how a saved build
+  switches it off (nothing, `boolean="false"`, `number="0"`, or not at all),
+  and the audit writes that. Both builds then matched: 120 of 120 numbers.
+- **"Elemental Conflux Element" was shown as a condition worth switching
+  off,** with a loss. It is a pick-one list: PoB cannot switch it off, so
+  that number described a state no build can be in. Options with no off
+  state are now part of the fight simulated (like the enemy settings), not
+  conditions.
+- **A cleared number is not always none:** "Demonflame Stacks" cleared
+  means PoB's placeholder 10, not 0. Realistic numbers now say so on the
+  condition ("switched off, Path of Building counts 10"), CLI too.
+- Final sweep: every build PoB can calculate matches exactly (16 builds,
+  up to 120 numbers each). Four are refused, as before, because PoB's own
+  numbers never settle on them.
+
+**Smaller things:**
+
+- The window opens where it was closed, at its size (the overlay keeps its
+  own place).
+- Ctrl+1 to Ctrl+9 go to the sidebar's pages, top to bottom; each page's
+  tooltip names its key.
+- The inline "working" row has a proper spinner.
+
 ## 2026-11-29: Build-aware vendor and stash search
 
 **Asked:** what is worth taking from a paid PoE2 multi-tool shown on

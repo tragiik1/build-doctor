@@ -2,6 +2,8 @@
 //! decides what to calculate and returns plain data that front ends (the CLI,
 //! the desktop app) only present.
 //!
+//! - [`audit`]: every what-if redone from an edited build file in fresh
+//!   engines, to prove the numbers shown are PoB's.
 //! - [`coach`]: what the numbers mean and what to do, in order.
 //! - [`diagnose`]: what is wrong with a build, each fix measured by PoB.
 //! - [`gear`]: what each gear stat is worth, and a trade search ranked by it.
@@ -12,6 +14,7 @@
 //!   numbers without them.
 //! - [`plan`]: a step-by-step passive tree plan, each step exact.
 
+pub mod audit;
 pub mod coach;
 pub mod diagnose;
 pub mod gear;
@@ -24,6 +27,7 @@ pub mod search;
 use pob::Summary;
 use serde::Serialize;
 
+pub use audit::{Audit, audit};
 pub use coach::{Brief, brief};
 pub use diagnose::{Diagnosis, Finding, Severity, diagnose};
 pub use gear::{Gear, SlotValues, TradeOptions, gear, slot_values, trade_url};
@@ -73,6 +77,12 @@ pub struct AssumptionRow {
     pub section: String,
     pub label: String,
     pub value: String,
+    /// How a build file switches it off.
+    #[serde(skip)]
+    pub off: pob::SwitchOff,
+    /// The number PoB uses when it is switched off (its placeholder).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fallback: Option<String>,
 }
 
 impl From<&pob::Assumption> for AssumptionRow {
@@ -86,6 +96,8 @@ impl From<&pob::Assumption> for AssumptionRow {
             section: a.section.clone(),
             label: a.label.clone(),
             value: a.value.clone(),
+            off: a.off.clone(),
+            fallback: a.fallback.clone(),
         }
     }
 }

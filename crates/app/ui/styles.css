@@ -55,6 +55,7 @@ input, textarea, button, select { font: inherit; color: inherit; }
 .faint { color: var(--text-3); }
 .pos { color: var(--pos); }
 .neg { color: var(--neg); }
+.differs { color: var(--warn); }
 .selectable { user-select: text; }
 .small { font-size: 12px; }
 
@@ -309,6 +310,19 @@ table { width: 100%; border-collapse: collapse; }
 .kv tr:first-child td { border-top: 0; }
 .kv td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
 .kv .group td { padding-top: 16px; border-top: 0; text-align: left; }
+.compare-intro { margin: 0 0 10px; font-size: 12.5px; }
+.kv.compare td { text-align: right; padding: 4px 0 4px 12px; vertical-align: middle; font-variant-numeric: tabular-nums; }
+.kv.compare td:first-child { text-align: left; padding-left: 0; }
+.kv.compare tr.head td { color: var(--text-3); font-size: 11.5px; border-top: 0; padding-bottom: 6px; }
+.kv.compare .input { width: 76px; text-align: right; padding: 4px 8px; }
+.kv.compare .result { width: 56px; font-weight: 600; }
+.audit-ok { display: flex; flex-direction: column; gap: 2px; }
+.audit-ok .muted { font-size: 12.5px; }
+.audit-note { margin-top: 10px; font-size: 12px; }
+.audit-off { margin-top: 8px; }
+.compare-why { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.compare-why ul { margin: 6px 0 0; padding-left: 18px; color: var(--text-2); font-size: 12.5px; line-height: 1.5; }
+.compare-why li + li { margin-top: 6px; }
 .kv tr.group:first-child td { padding-top: 0; }
 .data th { text-align: right; font-weight: 500; font-size: 12px; color: var(--text-3); padding: 8px 10px; border-bottom: 1px solid var(--border-strong); }
 .data th:first-child, .data td:first-child { text-align: left; padding-left: 0; }
@@ -397,6 +411,8 @@ textarea.paste::placeholder { color: var(--text-3); font-family: var(--font); fo
 .progress-top .phase { flex: 1; margin: 0 !important; }
 .inline-loader { display: flex; align-items: center; gap: 14px; padding-bottom: 18px; }
 .inline-loader .spinner { width: 18px; height: 18px; }
+.working { display: flex; align-items: center; gap: 10px; color: var(--text-2); font-size: 12.5px; }
+.working .spinner { width: 14px; height: 14px; border-width: 1.5px; }
 
 /* A thin ring with a turning arc. */
 .spinner { width: 22px; height: 22px; flex: none; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.08); border-top-color: var(--accent); animation: spin 0.8s linear infinite; }

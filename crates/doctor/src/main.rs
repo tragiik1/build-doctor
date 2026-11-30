@@ -1,6 +1,7 @@
 //! `doctor`: Path of Exile 2 build doctor.
 
 mod ask;
+mod audit;
 mod check;
 mod coach;
 mod conditions;
@@ -80,6 +81,21 @@ enum Command {
         pob: String,
         #[arg(long)]
         jobs: Option<usize>,
+    },
+
+    /// Proves the numbers: redoes every what-if the diagnosis and the
+    /// realistic numbers use by writing the change into the build file and
+    /// loading it in fresh PoB engines, then compares each number exactly.
+    Audit {
+        /// A PoB code, a path to a code or XML file, or a build link.
+        build: String,
+        #[arg(long, default_value = PINNED_POB)]
+        pob: String,
+        #[arg(long)]
+        jobs: Option<usize>,
+        /// List every number compared, not only those that differ.
+        #[arg(long)]
+        all: bool,
     },
 
     /// What is wrong with the build, most important first, each fix
@@ -450,6 +466,34 @@ fn run(cli: Cli) -> AnyResult<ExitCode> {
                 return print_json(&brief);
             }
             return coach::run(&brief);
+        }
+        Command::Audit {
+            build,
+            pob,
+            jobs,
+            all,
+        } => {
+            let install = installed(&data, &pob)?;
+            let jobs = jobs.unwrap_or_else(default_jobs);
+            let xml = pob::input::read_build(&build)?;
+            let (diagnosis, realistic) = {
+                let pool = pob::Pool::new(&install, jobs)?;
+                (
+                    analysis::diagnose(&pool, &xml)?,
+                    analysis::realistic(&pool, &xml, &[])?,
+                )
+            };
+            // The pool is gone: the audit's engines are new ones.
+            let audit = analysis::audit(&install, jobs, &xml, &diagnosis, &realistic)?;
+            if cli.json {
+                print_json(&audit)?;
+                return Ok(if audit.counts().1 == 0 {
+                    ExitCode::SUCCESS
+                } else {
+                    ExitCode::FAILURE
+                });
+            }
+            return audit::run(&audit, all);
         }
         Command::Diagnose { build, pob, jobs } => {
             let pool = pob::Pool::new(&installed(&data, &pob)?, jobs.unwrap_or_else(default_jobs))?;
