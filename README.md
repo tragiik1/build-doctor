@@ -25,6 +25,22 @@ restart", checks each download's SHA-256 against the release and swaps the
 app (and `doctor.exe` next to it) in place. Windows 11 already has the
 WebView2 runtime it uses.
 
+**Profit** (first in the sidebar, also on the home screen without a build)
+is a journal of what makes you money. Start a session when you play, with
+what you are doing ("Breach maps") and what you own in divines (exalts are
+converted at the exchange's rate now); end it with what you own then. Over
+sessions it ranks every strategy, and every build, by divines an hour:
+your best earner, what is below your average, what loses you money. A
+strategy is judged after an hour of play and no rate is shown under ten
+minutes, so a lucky drop does not read as a strategy. Crafts, flips and
+buys are logged as spent and worth now, and add up by kind, so you see
+whether crafting actually pays you. "Your first mirror" shows the Mirror of
+Kalandra's price on the exchange, what you own, and how many hours it takes
+at your best measured rate. The areas you play come from the game's own
+log file (`Client.txt` under `logs` in the Path of Exile 2 folder, found in
+the standalone and every Steam library, or a path you give): it is only
+read; nothing touches the game. Kept in `journal.json` in the data folder.
+
 The home screen lists your builds. Builds you save in Path of Building
 (`Documents\Path of Building (PoE2)\Builds`, or the save path set in its
 options) appear there on their own, newest first, with no code to copy; each

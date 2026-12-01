@@ -3,6 +3,49 @@
 Running log so any session can pick up where the last stopped.
 Newest first.
 
+## 2026-12-01: Profit journal: what makes you money, measured
+
+**Asked:** the app is not giving them what they need; they want it to make
+them rich, to learn from their mistakes ("what I've tried and whether it
+worked"), and to get their first mirror. Could Exiled Exchange 2 be taken
+or connected?
+
+- **Exiled Exchange 2:** MIT licence (a fork of Awakened PoE Trade, Electron
+  and Vue), so copying is allowed with the notice. Not merged: a different
+  stack, no API to connect to, and its global keyboard hook points to it
+  pressing Ctrl+C for the player, against this project's no-automated-input
+  rule. Recommended running it alongside for price checks, and building
+  what no tool has: the player's own measured earnings.
+- **Mirror price:** 6,524 divines on the exchange (Forbidden Rites, day 88);
+  773 to 4,268 on day 21 of past leagues (doctor market).
+- **The journal** (`crates/app/src/journal.rs`, the Profit page): sessions
+  (strategy, the open build, wealth typed at start and end in divines,
+  exalts converted at the exchange's rate, pauses), ranked by divines an
+  hour per strategy and per build with verdicts: best, above or below the
+  average, losing, or not judged before an hour of play. No rate is shown
+  under ten minutes (the first test showed 5,238 div an hour from 31
+  seconds). Crafts, flips and buys as spent and worth now, totalled by
+  kind. The mirror goal: price, owned, hours at the best measured rate.
+- **Game log, chosen by the player:** areas played are read from
+  `Client.txt` lines "You have entered X." added since the session started
+  (a background thread every 2 s; the log's local time, the player's UTC
+  offset from the UI; repeats within 5 s ignored; gaps over 2 h not
+  counted). Found in the standalone install folders and every Steam library
+  (from `libraryfolders.vdf`), or a pasted path. Read only. The line format
+  is the one PoE has always written; to confirm on a real PoE2 log.
+- Profit is first in the sidebar and on the home screen, with a banner
+  while a session runs and its clock in the sidebar. Ctrl+1 to 4 work on
+  the home screen too. Past strategies are one-click chips (a datalist's
+  popup swallowed typing in testing).
+- Tests: area-line and timestamp parsing, Steam libraries, area timing and
+  repeats, ranking and verdicts, saving and reading back, decisions by kind,
+  reading only new and whole log lines into the running session; format
+  tests for durations and divines. Checked end to end in the app with a
+  simulated game log and a week of seeded sessions.
+- Pages: nothing hidden. Profit leads; the build pages stay, since a
+  faster, safer build is what raises divines an hour, and the journal's
+  by-build ranking now shows it.
+
 ## 2026-11-30: Proving the numbers: maths check, compare with the game
 
 **Asked:** keep improving, even small things; smooth, fast, precise; how

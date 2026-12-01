@@ -7,6 +7,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod icons;
+mod journal;
 mod key;
 mod library;
 mod overlay;
@@ -32,6 +33,8 @@ pub(crate) struct AppState {
     library: library::Library,
     /// Item art, kept once fetched.
     icons: Arc<icons::Icons>,
+    /// What the player tried and what it earned.
+    journal: Arc<journal::Journal>,
     /// Results of builds opened this session, by the build's exact XML, so
     /// opening one again (or reloading an unchanged file) is instant. PoB's
     /// results for a build are deterministic.
@@ -479,6 +482,76 @@ async fn audit(state: State<'_, AppState>) -> CommandResult<analysis::Audit> {
     .await
 }
 
+#[tauri::command]
+fn journal_report(state: State<'_, AppState>) -> CommandResult<journal::Report> {
+    state.journal.report()
+}
+
+#[tauri::command]
+fn journal_start(
+    state: State<'_, AppState>,
+    strategy: String,
+    build: Option<String>,
+    wealth: f64,
+    tz_offset_minutes: i32,
+) -> CommandResult<journal::Report> {
+    state
+        .journal
+        .start(&strategy, build, wealth, tz_offset_minutes)?;
+    state.journal.report()
+}
+
+#[tauri::command]
+fn journal_pause(state: State<'_, AppState>, pause: bool) -> CommandResult<journal::Report> {
+    state.journal.pause(pause)?;
+    state.journal.report()
+}
+
+#[tauri::command]
+fn journal_end(state: State<'_, AppState>, wealth: f64) -> CommandResult<journal::Report> {
+    state.journal.end(wealth)?;
+    state.journal.report()
+}
+
+#[tauri::command]
+fn journal_discard(state: State<'_, AppState>) -> CommandResult<journal::Report> {
+    state.journal.discard()?;
+    state.journal.report()
+}
+
+#[tauri::command]
+fn journal_forget_session(state: State<'_, AppState>, id: u64) -> CommandResult<journal::Report> {
+    state.journal.forget_session(id)?;
+    state.journal.report()
+}
+
+#[tauri::command]
+fn journal_decide(
+    state: State<'_, AppState>,
+    kind: String,
+    what: String,
+    spent: f64,
+    got: f64,
+) -> CommandResult<journal::Report> {
+    state.journal.decide(&kind, &what, spent, got)?;
+    state.journal.report()
+}
+
+#[tauri::command]
+fn journal_forget_decision(state: State<'_, AppState>, id: u64) -> CommandResult<journal::Report> {
+    state.journal.forget_decision(id)?;
+    state.journal.report()
+}
+
+#[tauri::command]
+fn journal_set_log(
+    state: State<'_, AppState>,
+    path: Option<String>,
+) -> CommandResult<journal::Report> {
+    state.journal.set_log(path)?;
+    state.journal.report()
+}
+
 /// Fresh engines the audit starts (each holds a PoB of its own).
 const AUDIT_ENGINES: usize = 2;
 
@@ -797,6 +870,7 @@ fn main() {
         .manage(AppState {
             library: library::Library::new(data.root()),
             icons: Arc::new(icons::Icons::new(data.root())),
+            journal: Arc::new(journal::Journal::new(data.root())),
             cache: Mutex::new(Vec::new()),
             overlay_on: AtomicBool::new(true),
             data,
@@ -844,6 +918,15 @@ fn main() {
                 eprintln!("The in-game overlay could not open: {err}");
             }
             overlay::watch_clipboard(app.handle().clone());
+            // The game log is read into a running session every few seconds,
+            // so area times are right even while the window is hidden.
+            let journal = Arc::clone(&app.state::<AppState>().journal);
+            std::thread::spawn(move || {
+                loop {
+                    journal.poll();
+                    std::thread::sleep(std::time::Duration::from_secs(2));
+                }
+            });
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 let state = handle.state::<AppState>();
@@ -876,6 +959,15 @@ fn main() {
             coach,
             realistic,
             audit,
+            journal_report,
+            journal_start,
+            journal_pause,
+            journal_end,
+            journal_discard,
+            journal_forget_session,
+            journal_decide,
+            journal_forget_decision,
+            journal_set_log,
             plan,
             cancel_plan,
             market,

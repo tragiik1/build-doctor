@@ -1,7 +1,7 @@
 // Build Doctor interface. Every number shown comes from the Rust side, which
 // gets it from Path of Building; this file only lays it out.
 
-import { esc, fmt, pct, signed, pointChange, tone, sameSet, oneLine } from "./lib/format.js";
+import { esc, fmt, pct, signed, pointChange, tone, sameSet, oneLine, duration, divines } from "./lib/format.js";
 import { morphChildren } from "./lib/morph.js";
 import { markdown } from "./lib/markdown.js";
 import { compareWithGame } from "./lib/compare.js";
@@ -43,6 +43,16 @@ const state = {
   homeFilter: "",
   overlayOn: loadOverlayOn(),  // the in-game overlay checks copied items
   homeAll: false,        // list every build, not the first HOME_ROWS
+  profit: {
+    report: null,          // journal::Report
+    fetched: 0,            // Date.now() when the report came in, for the live clock
+    market: null,          // market::View, for the mirror price and the exalt rate
+    error: null,
+    working: false,
+    strategy: "", div: "", ex: "", endDiv: "", endEx: "",
+    kind: "craft", what: "", spent: "", got: "",
+    logPath: "",
+  },
   market: {
     mode: null,          // "now" | "start"
     league: "",          // "" = the most active challenge league
@@ -696,7 +706,7 @@ function phaseShare(phase) {
 
 function render() {
   const root = document.getElementById("app");
-  const home = !state.overview && !["market", "ask", "overlay"].includes(state.view);
+  const home = !state.overview && !["profit", "market", "ask", "overlay"].includes(state.view);
   const html = home
     ? renderStart()
     : `<div class="shell" data-key="shell">${renderRail()}<main class="main"><div class="page" data-key="${esc(state.view)}-${state.loadSeq}">${renderView()}</div></main></div>`;
@@ -845,6 +855,10 @@ function renderStart() {
     <section class="home-section">
       <h2>Without a build</h2>
       <div class="home-links">
+        <button class="home-link" data-view="profit">
+          <span><strong>Profit</strong><span class="muted">What earns you the most, measured in divines an hour from your own sessions, crafts and flips.</span></span>
+          <span class="home-link-go">Open</span>
+        </button>
         <button class="home-link" data-view="market">
           <span><strong>Market timing</strong><span class="muted">What to sell, hold and buy on each day of a league, from every past league's trades.</span></span>
           <span class="home-link-go">Open</span>
@@ -863,6 +877,10 @@ function renderStart() {
       </header>
       <div class="home-body">
         ${state.update ? `<div class="home-update">${renderUpdate()}</div>` : ""}
+        ${state.profit.report?.active ? `<button class="home-link session-banner" data-view="profit">
+          <span><strong>Session running: ${esc(state.profit.report.active.strategy)}</strong><span class="muted">${profitNote()} · end it on Profit with what you own</span></span>
+          <span class="home-link-go">Open</span>
+        </button>` : ""}
         ${busy ? renderBusy() : ""}
         ${state.error ? `<div class="error">${esc(state.error)}</div>` : ""}
         ${ready ? list + code : setup}
@@ -893,9 +911,10 @@ function renderRail() {
       </div>
       <nav class="nav">
         <span class="nav-mark" data-measured aria-hidden="true"></span>
-        <button class="${state.view === "ask" ? "active" : ""}" data-view="ask" title="Questions about items, gems, mechanics and the market · Ctrl+1"><span>Ask the coach</span><small>${state.ask.working ? "…" : ""}</small></button>
-        <button class="${state.view === "market" ? "active" : ""}" data-view="market" title="What to sell, hold and buy on each day of a league · Ctrl+2"><span>Market timing</span><small></small></button>
-        <button class="${state.view === "overlay" ? "active" : ""}" data-view="overlay" title="Item checks and your build over the game · Ctrl+3"><span>In-game overlay</span><small>${state.overlayOn ? "" : "off"}</small></button>
+        <button class="${state.view === "profit" ? "active" : ""}" data-view="profit" title="What earns you the most, in divines an hour · Ctrl+1"><span>Profit</span><small>${profitNote()}</small></button>
+        <button class="${state.view === "ask" ? "active" : ""}" data-view="ask" title="Questions about items, gems, mechanics and the market · Ctrl+2"><span>Ask the coach</span><small>${state.ask.working ? "…" : ""}</small></button>
+        <button class="${state.view === "market" ? "active" : ""}" data-view="market" title="What to sell, hold and buy on each day of a league · Ctrl+3"><span>Market timing</span><small></small></button>
+        <button class="${state.view === "overlay" ? "active" : ""}" data-view="overlay" title="Item checks and your build over the game · Ctrl+4"><span>In-game overlay</span><small>${state.overlayOn ? "" : "off"}</small></button>
       </nav>
       <div class="rail-foot">
         ${renderUpdate()}
@@ -916,6 +935,7 @@ function renderRail() {
     ["stats", "Stats", "Every number Path of Building calculated", ""],
   ];
   const tools = [
+    ["profit", "Profit", "What earns you the most, in divines an hour", profitNote()],
     ["ask", "Ask the coach", "Questions answered with Path of Building and cited sources", state.ask.working ? "…" : ""],
     ["market", "Market timing", "What to sell, hold and buy on each day of a league", ""],
     ["overlay", "In-game overlay", "Item checks and your build over the game", state.overlayOn ? "" : "off"],
@@ -950,7 +970,7 @@ function renderRail() {
     </aside>`;
 }
 
-const PAGES = { brief: "Your build", ask: "Ask the coach", market: "Market timing", overlay: "In-game overlay", diagnosis: "Diagnosis", gear: "Gear upgrades", item: "Check an item", plan: "Passive tree plan", realistic: "Realistic numbers", stats: "Stats" };
+const PAGES = { profit: "Profit", brief: "Your build", ask: "Ask the coach", market: "Market timing", overlay: "In-game overlay", diagnosis: "Diagnosis", gear: "Gear upgrades", item: "Check an item", plan: "Passive tree plan", realistic: "Realistic numbers", stats: "Stats" };
 
 function renderView() {
   const here = !state.busy || state.busy.view === state.view;
@@ -974,6 +994,7 @@ function pageView(elsewhere, busy, error) {
   if (state.view === "brief") return elsewhere + renderBrief() + error;
   if (state.view === "ask") return elsewhere + renderAsk() + error;
   if (state.view === "market") return elsewhere + renderMarket() + error;
+  if (state.view === "profit") return elsewhere + renderProfit() + error;
   if (state.view === "overlay") return elsewhere + renderOverlay() + error;
   return elsewhere + renderDiagnosisPage() + error;
 }
@@ -1084,6 +1105,321 @@ function renderChanges() {
 }
 
 // The in-game overlay: what it does, how to use it, and its switch.
+// ---------------------------------------------------------------- profit
+
+async function openProfit() {
+  await refreshProfit();
+  const p = state.profit;
+  // The exchange's prices: the mirror goal and exalts typed as divines.
+  if (!p.market && !marketView()) {
+    p.market = await invoke("market", { league: null }).catch(() => null);
+    render();
+  }
+}
+
+async function refreshProfit() {
+  try {
+    state.profit.report = await invoke("journal_report");
+    state.profit.fetched = Date.now();
+    state.profit.error = null;
+  } catch (err) {
+    state.profit.error = String(err);
+  }
+  render();
+}
+
+async function profitCall(command, args = {}) {
+  const p = state.profit;
+  if (p.working) return null;
+  p.working = true;
+  p.error = null;
+  render();
+  try {
+    p.report = await invoke(command, args);
+    p.fetched = Date.now();
+    return p.report;
+  } catch (err) {
+    p.error = String(err);
+    return null;
+  } finally {
+    p.working = false;
+    render();
+  }
+}
+
+function marketView() {
+  const m = state.market;
+  return m.now ?? (m.data?.snapshot ? m.data : null) ?? state.profit.market;
+}
+
+function exaltsPerDivine() {
+  return marketView()?.exaltedPerDivine ?? null;
+}
+
+function mirrorPrice() {
+  return marketView()?.gauges?.find((g) => /Mirror/.test(g.label))?.now ?? null;
+}
+
+// What the player typed, in divines: divines plus exalts at today's rate.
+// null when nothing is typed; NaN when it cannot be read.
+function wealthTyped(div, ex) {
+  const d = String(div ?? "").trim();
+  const e = String(ex ?? "").trim();
+  if (!d && !e) return null;
+  const dv = d ? Number(d.replace(/,/g, "")) : 0;
+  const ev = e ? Number(e.replace(/,/g, "")) : 0;
+  if (!Number.isFinite(dv) || !Number.isFinite(ev) || dv < 0 || ev < 0) return NaN;
+  if (ev > 0) {
+    const rate = exaltsPerDivine();
+    if (!rate) return NaN;
+    return dv + ev / rate;
+  }
+  return dv;
+}
+
+function openBuildName() {
+  if (!state.overview) return null;
+  if (state.source?.kind === "pob" && state.source.name) return state.source.name;
+  const b = state.overview.build;
+  return [b.ascendancy ?? b.class, b.mainSkill].filter(Boolean).join(" · ");
+}
+
+async function profitStart() {
+  const p = state.profit;
+  const wealth = wealthTyped(p.div, p.ex);
+  if (wealth == null || Number.isNaN(wealth)) {
+    p.error = Number.isNaN(wealth) && String(p.ex).trim() && !exaltsPerDivine()
+      ? "The exalt rate is not loaded yet, so type your total in divines."
+      : "Type what you own now, in divines.";
+    return render();
+  }
+  const done = await profitCall("journal_start", {
+    strategy: p.strategy,
+    build: openBuildName(),
+    wealth,
+    tzOffsetMinutes: -new Date().getTimezoneOffset(),
+  });
+  if (done) { p.div = ""; p.ex = ""; render(); }
+}
+
+async function profitEnd() {
+  const p = state.profit;
+  const wealth = wealthTyped(p.endDiv, p.endEx);
+  if (wealth == null || Number.isNaN(wealth)) {
+    p.error = "Type what you own now, in divines, to end the session.";
+    return render();
+  }
+  const done = await profitCall("journal_end", { wealth });
+  if (done) { p.endDiv = ""; p.endEx = ""; p.strategy = ""; render(); }
+}
+
+async function profitDecide() {
+  const p = state.profit;
+  const num = (v) => Number(String(v).replace(/,/g, "").trim() || NaN);
+  const spent = num(p.spent);
+  const got = num(p.got);
+  if (!Number.isFinite(spent) || !Number.isFinite(got)) {
+    p.error = "Type what it cost and what you got back, in divines (0 if nothing).";
+    return render();
+  }
+  const done = await profitCall("journal_decide", { kind: p.kind, what: p.what, spent, got });
+  if (done) { p.what = ""; p.spent = ""; p.got = ""; render(); }
+}
+
+// The rail's note: a running session's clock.
+function profitNote() {
+  const a = state.profit.report?.active;
+  if (!a) return "";
+  return a.paused ? "paused" : duration(liveSeconds(a));
+}
+
+function liveSeconds(a) {
+  return a.seconds + (a.paused ? 0 : Math.floor((Date.now() - state.profit.fetched) / 1000));
+}
+
+// A rate from a few minutes of play says nothing: it is shown from this much.
+const RATE_SECONDS = 600;
+
+function rate(row) {
+  return row.seconds >= RATE_SECONDS ? divines(row.perHour) : `<span class="faint" title="Too little play to give a rate">–</span>`;
+}
+
+const VERDICT = {
+  best: ["Your best earner", "pos"],
+  above: ["Above your average", "pos"],
+  below: ["Below your average: do less", "differs"],
+  losing: ["Loses you money: stop", "neg"],
+};
+
+function verdictText(row) {
+  if (row.verdict === "unsure") return [`Play ${duration(Math.max(60, 3600 - row.seconds))} more to judge`, "faint"];
+  return VERDICT[row.verdict] ?? [row.verdict, ""];
+}
+
+function renderProfit() {
+  const p = state.profit;
+  const r = p.report;
+  const head = `<div class="page-head"><div>
+      <h1>Profit</h1>
+      <p>What makes you money, measured. Start a session when you play, end it with what you own, and the journal ranks everything you try by divines an hour.</p>
+    </div></div>`;
+  const error = p.error ? `<div class="error">${esc(p.error)}</div>` : "";
+  if (!r) return head + error + loader("Opening the journal", "", "profit-loading");
+  return head + error + `
+    <div class="grid cols-2 profit">
+      <div class="stack">
+        ${renderSession(r)}
+        ${renderEarners(r)}
+      </div>
+      <div class="stack">
+        ${renderMirror(r)}
+        ${renderDecisions(r)}
+      </div>
+    </div>
+    ${renderSessions(r)}
+    ${renderLogStatus(r)}`;
+}
+
+function wealthInputs(divId, exId, div, ex) {
+  const rate = exaltsPerDivine();
+  const total = wealthTyped(div, ex);
+  const preview = total != null && Number.isFinite(total) && String(ex).trim()
+    ? `<span class="faint">= ${divines(total)}</span>` : "";
+  return `<div class="wealth">
+      <label class="field"><span class="field-label">Divines</span><input class="input" id="${divId}" value="${esc(div)}" inputmode="decimal" autocomplete="off" placeholder="0"></label>
+      <label class="field"><span class="field-label">Exalted</span><input class="input" id="${exId}" value="${esc(ex)}" inputmode="decimal" autocomplete="off" placeholder="0" ${rate ? "" : 'title="Loading the exchange rate"'}></label>
+      ${preview}
+    </div>`;
+}
+
+function renderSession(r) {
+  const p = state.profit;
+  const off = p.working ? 'aria-disabled="true"' : "";
+  const a = r.active;
+  if (!a) {
+    return `<div class="panel">
+      <div class="panel-head"><h2>Start a session</h2><span class="meta">${state.overview ? esc(openBuildName()) : "no build open"}</span></div>
+      <div class="panel-body session-form">
+        <label class="field wide"><span class="field-label">What you are doing</span>
+          <input class="input" id="p-strategy" value="${esc(p.strategy)}" autocomplete="off" placeholder="e.g. Breach maps, Ritual, bossing, campaign">
+        </label>
+        ${r.knownStrategies.length ? `<div class="chips">${r.knownStrategies.slice(0, 8).map((n) => `<button class="chip ${n === p.strategy ? "on" : ""}" data-action="p-pick" data-name="${esc(n)}">${esc(n)}</button>`).join("")}</div>` : ""}
+        <div class="field-label">What you own now (count everything: stash and inventory)</div>
+        ${wealthInputs("p-div", "p-ex", p.div, p.ex)}
+        <button class="btn primary" data-action="p-start" ${off}>Start session</button>
+      </div>
+    </div>`;
+  }
+  const play = a.areas.filter((x) => !x.hideout && x.seconds > 0);
+  const hideout = a.areas.filter((x) => x.hideout).reduce((n, x) => n + x.seconds, 0);
+  return `<div class="panel session-live">
+    <div class="panel-head"><h2>${esc(a.strategy)}</h2><span class="meta">${a.build ? esc(a.build) : ""}</span></div>
+    <div class="panel-body">
+      <div class="clock"><strong>${duration(liveSeconds(a))}</strong><span class="muted">${a.paused ? "paused" : "playing"} · started with ${divines(a.wealthStart)}</span></div>
+      ${play.length ? `<div class="areas">${play.slice(0, 6).map((x) => `<span>${esc(x.name)} <b>${duration(x.seconds)}</b></span>`).join("")}${hideout ? `<span class="faint">Hideout ${duration(hideout)}</span>` : ""}</div>`
+        : `<div class="faint areas-none">${r.log.path ? "Areas show here as you play." : "The game log was not found, so areas are not tracked."}</div>`}
+      <div class="field-label end-label">To end it, type what you own now</div>
+      ${wealthInputs("p-end-div", "p-end-ex", p.endDiv, p.endEx)}
+      <div class="session-actions">
+        <button class="btn primary" data-action="p-end" ${off}>End session</button>
+        <button class="btn" data-action="${a.paused ? "p-resume" : "p-pause"}" ${off}>${a.paused ? "Resume" : "Pause"}</button>
+        <button class="link" data-action="p-discard" ${off}>Discard</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderEarners(r) {
+  const rows = r.strategies;
+  if (!rows.length) {
+    return `<div class="panel"><div class="panel-head"><h2>What earns you the most</h2></div>
+      <div class="panel-body"><div class="muted">Nothing yet. After your first session, each strategy shows here with what it earns an hour. A strategy is judged after an hour of play.</div></div></div>`;
+  }
+  const table = (list, first = "Strategy") => `<table class="data earners">
+      <thead><tr><th>${first}</th><th>Played</th><th>Earned</th><th>Per hour</th></tr></thead>
+      <tbody>${list.map((e) => {
+        const [word, cls] = verdictText(e);
+        return `<tr><td><div>${esc(e.name)}</div><small class="${cls}">${word}</small></td><td>${duration(e.seconds)}</td><td class="${tone(e.gained)}">${divines(e.gained, true)}</td><td class="big">${rate(e)}</td></tr>`;
+      }).join("")}</tbody></table>`;
+  const builds = r.builds.length
+    ? `<div class="label builds-label">The same by build</div>${table(r.builds, "Build")}` : "";
+  return `<div class="panel">
+    <div class="panel-head"><h2>What earns you the most</h2><span class="meta">${r.overall && r.overall.seconds >= RATE_SECONDS ? `${divines(r.overall.perHour)} an hour on average` : ""}</span></div>
+    <div class="panel-body">${table(rows)}${builds}</div>
+  </div>`;
+}
+
+function renderMirror(r) {
+  const price = mirrorPrice();
+  const owned = r.active ? r.active.wealthStart : r.latestWealth;
+  const best = r.strategies.find((e) => e.verdict !== "unsure" && e.perHour > 0);
+  if (!price) {
+    return `<div class="panel"><div class="panel-head"><h2>Your first mirror</h2></div>
+      <div class="panel-body"><div class="muted">${state.profit.market === null && !marketView() ? "Reading the mirror's price from the currency exchange…" : "The exchange's mirror price is not available right now."}</div></div></div>`;
+  }
+  const share = owned != null ? Math.min(1, owned / price) : 0;
+  const left = owned != null ? Math.max(0, price - owned) : price;
+  const eta = best && left > 0 ? `At ${esc(best.name)} (${divines(best.perHour)} an hour, your best so far): about <strong>${duration(left / best.perHour * 3600)}</strong> of play.` : best ? "You own enough for one." : "Play an hour on a strategy and this shows how long a mirror takes at your rate.";
+  return `<div class="panel">
+    <div class="panel-head"><h2>Your first mirror</h2><span class="meta">${divines(price)} on the exchange now</span></div>
+    <div class="panel-body">
+      <div class="mirror-bar">${owned != null ? `<i style="width:${(share * 100).toFixed(1)}%"></i>` : ""}</div>
+      <div class="mirror-numbers"><span>${owned != null ? `${divines(owned)} owned` : "Start a session to count what you own"}</span><span>${owned != null ? `${(share * 100).toFixed(share < 0.1 ? 1 : 0)}%` : ""}</span></div>
+      <p class="muted mirror-eta">${eta}</p>
+    </div>
+  </div>`;
+}
+
+const KINDS = [["craft", "Craft"], ["flip", "Flip"], ["buy", "Buy"], ["other", "Other"]];
+const KIND_WORD = { craft: "Crafting", flip: "Flipping", buy: "Buying", other: "Other" };
+
+function renderDecisions(r) {
+  const p = state.profit;
+  const off = p.working ? 'aria-disabled="true"' : "";
+  const totals = r.decisionKinds.length
+    ? `<table class="data kinds"><tbody>${r.decisionKinds.map((k) => `<tr><td>${KIND_WORD[k.kind] ?? esc(k.kind)} <span class="faint">${k.count}×</span></td><td class="faint">spent ${divines(k.spent)}, got ${divines(k.got)}</td><td class="big ${tone(k.net)}">${divines(k.net, true)}</td></tr>`).join("")}</tbody></table>` : "";
+  const recent = r.decisions.slice(0, 8);
+  return `<div class="panel">
+    <div class="panel-head"><h2>Crafts, flips and buys</h2><span class="meta">did it pay?</span></div>
+    <div class="panel-body">
+      <div class="decide">
+        <select id="p-kind" class="input">${KINDS.map(([v, l]) => `<option value="${v}" ${p.kind === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+        <input class="input" id="p-what" value="${esc(p.what)}" placeholder="What (e.g. essence on a bow)" autocomplete="off">
+        <input class="input num" id="p-spent" value="${esc(p.spent)}" placeholder="Spent" inputmode="decimal" autocomplete="off" title="Divines spent">
+        <input class="input num" id="p-got" value="${esc(p.got)}" placeholder="Worth now" inputmode="decimal" autocomplete="off" title="Divines it sold for, or is worth now">
+        <button class="btn" data-action="p-decide" ${off}>Add</button>
+      </div>
+      ${totals}
+      ${recent.length ? `<ul class="lines decisions">${recent.map((d) => `<li><span class="slot">${KIND_WORD[d.kind] ?? esc(d.kind)}</span><span>${esc(d.what)} <span class="${tone(d.got - d.spent)}">${divines(d.got - d.spent, true)}</span></span><button class="link forget" data-action="p-forget-decision" data-id="${d.id}" title="Remove">×</button></li>`).join("")}</ul>` : `<div class="faint">Log what you spend and what it sold for or is worth now, and this shows whether crafting and flipping actually pay you.</div>`}
+    </div>
+  </div>`;
+}
+
+function renderSessions(r) {
+  if (!r.sessions.length) return "";
+  return `<div class="section-head"><h2>Sessions</h2><span class="meta">${r.sessions.length}</span></div>
+    <div class="panel"><div class="panel-body sessions-body"><table class="data sessions">
+      <thead><tr><th>When</th><th>Strategy</th><th>Where the time went</th><th>Played</th><th>Earned</th><th>Per hour</th><th></th></tr></thead>
+      <tbody>${r.sessions.slice(0, 20).map((s) => `<tr>
+        <td class="faint">${new Date(s.started * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</td>
+        <td><div>${esc(s.strategy)}</div>${s.build ? `<small class="faint">${esc(s.build)}</small>` : ""}</td>
+        <td class="areas-cell">${s.areas.map((a) => `${esc(a.name)} ${duration(a.seconds)}`).join(" · ") || `<span class="faint">–</span>`}</td>
+        <td>${duration(s.seconds)}</td>
+        <td class="${tone(s.gained)}">${divines(s.gained, true)}</td>
+        <td class="big">${rate(s)}</td>
+        <td><button class="link forget" data-action="p-forget-session" data-id="${s.id}" title="Remove this session">×</button></td>
+      </tr>`).join("")}</tbody></table></div></div>`;
+}
+
+function renderLogStatus(r) {
+  const p = state.profit;
+  const log = r.log;
+  return `<p class="note log-status">${log.path
+    ? `Areas come from the game's log file, ${esc(log.path)}. It is read, never written, and nothing touches the game. ${log.chosen ? `<button class="link" data-action="p-log-auto">Look in the usual places instead</button>` : ""}`
+    : `The game's log file (Client.txt, in your Path of Exile 2 folder under logs) was not found in the usual places. Paste its full path to track the areas you play:`}</p>
+    ${log.path ? "" : `<div class="log-pick"><input class="input" id="p-log" value="${esc(p.logPath)}" placeholder="C:\\…\\Path of Exile 2\\logs\\Client.txt" autocomplete="off"><button class="btn small" data-action="p-log-save">Use this file</button></div>`}`;
+}
+
 function renderOverlay() {
   const on = state.overlayOn;
   return `
@@ -1919,6 +2255,7 @@ document.addEventListener("click", async (event) => {
     document.querySelector(".main")?.scrollTo(0, 0);
     if (state.view === "gear") openGear();
     if (state.view === "market" && !state.market.data && !state.market.loading) loadMarket();
+    if (state.view === "profit") openProfit();
     // What each condition is worth is the page's answer: calculate it on
     // the first visit rather than wait for a click.
     if (state.view === "realistic" && !state.realistic && !state.busy
@@ -1974,6 +2311,17 @@ document.addEventListener("click", async (event) => {
     case "remove-key": return removeKey();
     case "realistic": return runRealistic();
     case "check-item": return checkItem();
+    case "p-start": return profitStart();
+    case "p-pick": state.profit.strategy = target.dataset.name; render(); return;
+    case "p-pause": return profitCall("journal_pause", { pause: true });
+    case "p-resume": return profitCall("journal_pause", { pause: false });
+    case "p-end": return profitEnd();
+    case "p-discard": return profitCall("journal_discard");
+    case "p-decide": return profitDecide();
+    case "p-forget-session": return profitCall("journal_forget_session", { id: Number(target.dataset.id) });
+    case "p-forget-decision": return profitCall("journal_forget_decision", { id: Number(target.dataset.id) });
+    case "p-log-save": return profitCall("journal_set_log", { path: state.profit.logPath || null });
+    case "p-log-auto": state.profit.logPath = ""; return profitCall("journal_set_log", { path: null });
     case "audit": return runAudit();
     case "open-trade": return openTrade();
     case "copy-trade": return copyTrade();
@@ -1993,6 +2341,8 @@ document.addEventListener("click", async (event) => {
 document.addEventListener("input", (event) => {
   const id = event.target.id;
   if (id === "item-paste") state.itemText = event.target.value;
+  const PROFIT_FIELDS = { "p-strategy": "strategy", "p-div": "div", "p-ex": "ex", "p-end-div": "endDiv", "p-end-ex": "endEx", "p-what": "what", "p-spent": "spent", "p-got": "got", "p-log": "logPath" };
+  if (PROFIT_FIELDS[id]) { state.profit[PROFIT_FIELDS[id]] = event.target.value; if (/div|ex/i.test(id)) render(); return; }
   if (id.startsWith("game-")) { state.game[id.slice(5)] = event.target.value; render(); return; }
   if (id === "paste") state.pasteDraft = event.target.value;
   if (id === "home-filter") { state.homeFilter = event.target.value; render(); return; }
@@ -2013,6 +2363,7 @@ document.addEventListener("search", (event) => {
 
 document.addEventListener("change", (event) => {
   if (event.target.id === "market-league") { state.market.league = event.target.value; state.market.mode = "now"; state.market.now = null; loadMarket(); return; }
+  if (event.target.id === "p-kind") { state.profit.kind = event.target.value; return; }
   if (event.target.id === "market-day") { state.market.day = Number(event.target.value); loadMarket(); return; }
   if (event.target.id === "ask-model") {
     state.ask.model = event.target.value;
@@ -2036,10 +2387,20 @@ document.addEventListener("change", (event) => {
 document.addEventListener("keydown", (event) => {
   // Ctrl+1 to Ctrl+9: the sidebar's pages, top to bottom.
   if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && /^[1-9]$/.test(event.key)) {
-    const page = document.querySelectorAll(".rail .nav button[data-view]")[Number(event.key) - 1];
+    const index = Number(event.key) - 1;
+    const page = document.querySelectorAll(".rail .nav button[data-view]")[index];
+    // The home screen has no sidebar: its tools, in the sidebar's order.
+    const home = !document.querySelector(".rail") && ["profit", "ask", "market", "overlay"][index];
     if (page) {
       event.preventDefault();
       page.click();
+    } else if (home && state.engine?.installed && !state.busy) {
+      event.preventDefault();
+      state.view = home;
+      state.error = null;
+      render();
+      if (home === "profit") openProfit();
+      if (home === "market" && !state.market.data && !state.market.loading) loadMarket();
     }
     return;
   }
@@ -2080,7 +2441,17 @@ window.addEventListener("focus", () => {
 // is on another screen): also look every few seconds. One file time read.
 setInterval(checkSavedAgain, 5000);
 
+// A running session: the clock in the sidebar and on Profit moves, and the
+// areas from the game log come in, without the player doing anything.
+setInterval(() => {
+  const active = state.profit.report?.active;
+  if (!active) return;
+  if (state.view === "profit") refreshProfit();
+  else if (!active.paused) render();
+}, 15000);
+
 refreshEngine().catch((err) => { state.error = String(err); render(); });
+refreshProfit();
 refreshAsk().catch(() => {});
 invoke("set_overlay", { on: state.overlayOn }).catch(() => {});
 refreshSaved();

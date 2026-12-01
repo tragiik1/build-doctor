@@ -35,3 +35,21 @@ export function sameSet(a, b) {
 export function oneLine(v) {
   return String(v).split(/[\n\t]+/).map((s) => s.trim()).filter(Boolean).join("; ");
 }
+
+/// Time played: "45 min", "1 h 05 min", "12 h".
+export function duration(seconds) {
+  const m = Math.max(0, Math.round((seconds ?? 0) / 60));
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  const rest = m % 60;
+  return h >= 10 || !rest ? `${h} h` : `${h} h ${String(rest).padStart(2, "0")} min`;
+}
+
+/// Divines, signed for a gain or loss: "+12.5 div", "−3 div", "0 div".
+export function divines(v, withSign = false) {
+  if (v == null || !Number.isFinite(v)) return "–";
+  const a = Math.abs(v);
+  const n = a >= 100 ? Math.round(a).toLocaleString("en-US") : String(Math.round(a * 10) / 10);
+  const sign = !withSign || n === "0" ? (v < 0 && n !== "0" ? "−" : "") : v > 0 ? "+" : "−";
+  return `${sign}${n} div`;
+}

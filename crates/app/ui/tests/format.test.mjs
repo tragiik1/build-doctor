@@ -34,3 +34,22 @@ test("sets and lines", () => {
   assert.ok(!sameSet(new Set(["a"]), new Set(["a", "b"])));
   assert.equal(oneLine("a\n b\t\tc"), "a; b; c");
 });
+
+import { duration, divines } from "../lib/format.js";
+
+test("time played reads like a clock a person would say", () => {
+  assert.equal(duration(0), "0 min");
+  assert.equal(duration(45 * 60), "45 min");
+  assert.equal(duration(65 * 60), "1 h 05 min");
+  assert.equal(duration(120 * 60), "2 h");
+  assert.equal(duration(12.4 * 3600), "12 h");
+});
+
+test("divines show gains and losses", () => {
+  assert.equal(divines(12.54, true), "+12.5 div");
+  assert.equal(divines(-3, true), "−3 div");
+  assert.equal(divines(0.01, true), "0 div");
+  assert.equal(divines(6524), "6,524 div");
+  assert.equal(divines(-2), "−2 div");
+  assert.equal(divines(null), "–");
+});
