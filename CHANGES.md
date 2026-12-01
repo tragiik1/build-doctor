@@ -3,6 +3,37 @@
 Running log so any session can pick up where the last stopped.
 Newest first.
 
+## 2026-12-01: Tray, shortcuts, one copy, Settings, a clean switch
+
+**Asked:** it works; add Start menu and the like to setup, put it in the
+taskbar's hidden icons, the switch looks off, clean up anything unclean.
+
+- **Tray:** the mirror in the notification area. Click it to open the
+  window; right-click for Open, Show build card, Quit. Closing the window
+  keeps the app there (the overlay keeps working while you play), a setting
+  that can be turned off to make closing quit. Without a tray icon, closing
+  always quits, so the app is never running unseen.
+- **One copy:** starting it again brings the running copy to the front
+  instead of a second one (a named mutex on Windows). "Update and restart"
+  releases it first, so the new copy is not turned away. Tested here with a
+  session bus: the second start hands over and exits.
+- **Shortcuts:** setup offers Start menu (ticked), desktop and start with
+  Windows (in the tray, `--tray`); installs from before get a one-time
+  "Add to the Start menu?" on the home screen. Settings switches each on or
+  off. They are `.lnk` files written with `mslnk` (Windows only), rewritten
+  at every start so they follow the folder if it moves.
+- **Settings page** (sidebar, and the home screen header): shortcuts, the
+  tray, the data folder with an Open button. Window size and position are
+  still remembered, but not whether it was hidden, so quitting from the tray
+  never makes the next start invisible.
+- **Switch:** the knob was off-centre (a border inside the track and uneven
+  offsets left 2 px on one side and 4 on the other) and dark on gold. Now
+  3 px inside the track on every side, white on gold when on, with a focus
+  ring.
+- **Cleanup pass** over every page on screen: Profit verdicts shortened so
+  they fit one line; the tree plan's controls sit in a panel like Gear's;
+  the gear page drops its empty art frames when no item art can load.
+
 ## 2026-12-01: It would not open: two startup bugs fixed
 
 **Reported:** the app does not open on the player's PC, with no message.

@@ -11,6 +11,7 @@
     "windows": [
       {
         "label": "main",
+        "visible": false,
         "title": "Mirrorbound",
         "width": 1360,
         "height": 880,

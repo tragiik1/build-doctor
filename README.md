@@ -39,7 +39,7 @@ Run the game in Windowed Fullscreen.
 2. Extract it anywhere you can write to (not Program Files).
 3. Run **mirrorbound.exe** in the Mirrorbound folder.
 
-It sets up Path of Building on first start and updates itself.
+It sets up Path of Building on first start, can add itself to the Start menu, the desktop and Windows start-up, and updates itself. Closed, it waits in the tray (the taskbar's hidden icons) so the overlay keeps working; right-click the mirror there to quit.
 
 ## Accurate by design
 
@@ -59,6 +59,7 @@ It never reads game memory, never sends input to the game and never asks for you
 - **Updates:** each download is checked against the release's SHA-256 before anything is replaced.
 - **Profit sessions:** type what you own in divines at the start and end (exalts convert at today's exchange rate). A strategy is judged after an hour of play, and no rate shows under ten minutes. Areas come from `Client.txt` in the game's `logs` folder.
 - **Shortcuts:** Ctrl+1 to Ctrl+9 open the pages in the sidebar.
+- **Settings:** Start menu, desktop and start-with-Windows shortcuts, whether closing keeps it in the tray, and the data folder. Starting it again while it runs brings up the running copy.
 
 </details>
 

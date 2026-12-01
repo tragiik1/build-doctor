@@ -19,10 +19,12 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 ureq.workspace = true
-tauri = { version = "2.12", features = [] }
+tauri = { version = "2.12", features = ["tray-icon"] }
 tauri-plugin-opener = "2"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-window-state = "2"
+# One copy at a time: starting it again shows the running one.
+tauri-plugin-single-instance = "2"
 # The overlay: told when the clipboard changes (Ctrl+C on an item in game),
 # then reads the text.
 clipboard-master = "4"
@@ -31,6 +33,8 @@ arboard = { version = "3", default-features = false }
 # The coach's API key lives in Windows Credential Manager.
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3.6", features = ["windows-native"] }
+# Start menu, desktop and start-with-Windows shortcuts (.lnk files).
+mslnk = "0.1"
 
 [build-dependencies]
 tauri-build = { version = "2.7", features = [] }

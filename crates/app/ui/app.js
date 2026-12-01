@@ -29,6 +29,8 @@ const state = {
   steps: 5,
   maxLoss: 0,            // % of the other side the plan may give up; null = any
   plan: null,
+  settings: null,          // settings::View: shortcuts, the tray, the data folder
+  setup: { startMenu: true, desktop: false, startWithWindows: false },  // chosen on first setup
   audit: null,            // the maths check: { working } or { result } or { error }
   game: {},              // numbers typed from the in-game character panel, by PoB stat
   copied: false,
@@ -220,6 +222,17 @@ async function installEngine() {
     await invoke("install_engine");
     await refreshEngine();
   });
+  await applySetupChoices();
+}
+
+// The shortcuts chosen on the setup step, made once Path of Building is in.
+async function applySetupChoices() {
+  if (!state.settings?.shortcutsSupported || !state.engine?.installed) return;
+  for (const [kind, on] of Object.entries(state.setup)) {
+    if (on) await invoke("set_shortcut", { kind, on: true }).catch(() => {});
+  }
+  state.settings = await invoke("shortcuts_offered").catch(() => state.settings);
+  render();
 }
 
 async function loadBuild(input) {
@@ -706,7 +719,7 @@ function phaseShare(phase) {
 
 function render() {
   const root = document.getElementById("app");
-  const home = !state.overview && !["profit", "market", "ask", "overlay"].includes(state.view);
+  const home = !state.overview && !["profit", "market", "ask", "overlay", "settings"].includes(state.view);
   const html = home
     ? renderStart()
     : `<div class="shell" data-key="shell">${renderRail()}<main class="main"><div class="page" data-key="${esc(state.view)}-${state.loadSeq}">${renderView()}</div></main></div>`;
@@ -841,12 +854,17 @@ function renderStart() {
     </section>`;
   const setup = `
     <section class="home-hero">
-      <h1>Your build, measured</h1>
-      <p>Mirrorbound runs Path of Building on your build and tells you what to fix, in order. Every number is calculated, never guessed.</p>
+      <h1>Your first mirror, measured</h1>
+      <p>Mirrorbound measures what makes you money and what your build really does. Every number is calculated, never guessed.</p>
     </section>
     <section class="home-section">
       <h2>One-time setup</h2>
       <p class="muted">Mirrorbound calculates every number with Path of Building ${esc(e?.pinned ?? "")}. It downloads it once (about 50 MB, every file checked) into its own folder; your own Path of Building is left alone.</p>
+      ${state.settings?.shortcutsSupported ? `<div class="setup-choices">
+        ${setupChoice("startMenu", "Add to the Start menu")}
+        ${setupChoice("desktop", "Add a desktop shortcut")}
+        ${setupChoice("startWithWindows", "Start with Windows, in the tray")}
+      </div>` : ""}
       <div class="home-actions">
         <button class="btn primary" data-action="install" ${busy || !e ? 'aria-disabled="true"' : ""}>Install Path of Building ${esc(e?.pinned ?? "")}</button>
       </div>
@@ -873,10 +891,14 @@ function renderStart() {
     <div class="home" data-key="home">
       <header class="home-head">
         <div class="wordmark">${MARK}Mirrorbound</div>
-        <span class="faint">${state.app ? versionLabel() : ""}${ready ? ` · Path of Building ${esc(e.installed)}` : ""}</span>
+        <span class="home-head-right"><span class="faint">${state.app ? versionLabel() : ""}${ready ? ` · Path of Building ${esc(e.installed)}` : ""}</span>${ready ? `<button class="link" data-view="settings">Settings</button>` : ""}</span>
       </header>
       <div class="home-body">
         ${state.update ? `<div class="home-update">${renderUpdate()}</div>` : ""}
+        ${ready && shortcutOffer() ? `<div class="offer">
+          <span><strong>Add Mirrorbound to the Start menu?</strong><span class="muted">Then press Windows and type its name to open it. More choices in Settings.</span></span>
+          <span class="offer-actions"><button class="btn small primary" data-action="offer-add">Add</button><button class="link" data-action="offer-skip">Not now</button></span>
+        </div>` : ""}
         ${state.profit.report?.active ? `<button class="home-link session-banner" data-view="profit">
           <span><strong>Session running: ${esc(state.profit.report.active.strategy)}</strong><span class="muted">${profitNote()} · end it on Profit with what you own</span></span>
           <span class="home-link-go">Open</span>
@@ -915,6 +937,7 @@ function renderRail() {
         <button class="${state.view === "ask" ? "active" : ""}" data-view="ask" title="Questions about items, gems, mechanics and the market · Ctrl+2"><span>Ask the coach</span><small>${state.ask.working ? "…" : ""}</small></button>
         <button class="${state.view === "market" ? "active" : ""}" data-view="market" title="What to sell, hold and buy on each day of a league · Ctrl+3"><span>Market timing</span><small></small></button>
         <button class="${state.view === "overlay" ? "active" : ""}" data-view="overlay" title="Item checks and your build over the game · Ctrl+4"><span>In-game overlay</span><small>${state.overlayOn ? "" : "off"}</small></button>
+        <button class="${state.view === "settings" ? "active" : ""}" data-view="settings" title="Shortcuts, the tray and your data folder · Ctrl+5"><span>Settings</span><small></small></button>
       </nav>
       <div class="rail-foot">
         ${renderUpdate()}
@@ -939,6 +962,7 @@ function renderRail() {
     ["ask", "Ask the coach", "Questions answered with Path of Building and cited sources", state.ask.working ? "…" : ""],
     ["market", "Market timing", "What to sell, hold and buy on each day of a league", ""],
     ["overlay", "In-game overlay", "Item checks and your build over the game", state.overlayOn ? "" : "off"],
+    ["settings", "Settings", "Shortcuts, the tray and your data folder", ""],
   ];
   // Ctrl+1 to Ctrl+9 go to the pages in this order.
   const navItems = (items, first) => items.map(([id, label, hint, note], i) => `<button class="${state.view === id ? "active" : ""}" data-view="${id}" title="${esc(hint)}${first + i <= 9 ? ` · Ctrl+${first + i}` : ""}"><span>${label}</span><small>${esc(note)}</small></button>`).join("");
@@ -970,7 +994,7 @@ function renderRail() {
     </aside>`;
 }
 
-const PAGES = { profit: "Profit", brief: "Your build", ask: "Ask the coach", market: "Market timing", overlay: "In-game overlay", diagnosis: "Diagnosis", gear: "Gear upgrades", item: "Check an item", plan: "Passive tree plan", realistic: "Realistic numbers", stats: "Stats" };
+const PAGES = { settings: "Settings", profit: "Profit", brief: "Your build", ask: "Ask the coach", market: "Market timing", overlay: "In-game overlay", diagnosis: "Diagnosis", gear: "Gear upgrades", item: "Check an item", plan: "Passive tree plan", realistic: "Realistic numbers", stats: "Stats" };
 
 function renderView() {
   const here = !state.busy || state.busy.view === state.view;
@@ -995,6 +1019,7 @@ function pageView(elsewhere, busy, error) {
   if (state.view === "ask") return elsewhere + renderAsk() + error;
   if (state.view === "market") return elsewhere + renderMarket() + error;
   if (state.view === "profit") return elsewhere + renderProfit() + error;
+  if (state.view === "settings") return elsewhere + renderSettings() + error;
   if (state.view === "overlay") return elsewhere + renderOverlay() + error;
   return elsewhere + renderDiagnosisPage() + error;
 }
@@ -1105,6 +1130,66 @@ function renderChanges() {
 }
 
 // The in-game overlay: what it does, how to use it, and its switch.
+// ---------------------------------------------------------------- settings
+
+async function loadSettings() {
+  state.settings = await invoke("app_settings").catch(() => null);
+  render();
+}
+
+async function changeSetting(command, args = {}) {
+  try {
+    state.settings = await invoke(command, args);
+    state.error = null;
+  } catch (err) {
+    state.error = String(err);
+  }
+  render();
+}
+
+// Offered once to installs from before shortcuts existed.
+function shortcutOffer() {
+  const s = state.settings;
+  return s?.shortcutsSupported && !s.shortcutsOffered && !s.startMenu;
+}
+
+function setupChoice(kind, label) {
+  return `<label class="setup-choice"><input type="checkbox" class="check" data-setup="${kind}" ${state.setup[kind] ? "checked" : ""}><span>${label}</span></label>`;
+}
+
+function switchButton(on, action, kind = "") {
+  return `<button class="switch ${on ? "on" : ""}" data-action="${action}" ${kind ? `data-kind="${kind}"` : ""} role="switch" aria-checked="${on}" title="${on ? "Turn off" : "Turn on"}"><i></i></button>`;
+}
+
+function settingRow(title, detail, control) {
+  return `<div class="overlay-row"><div><strong>${title}</strong><div class="muted">${detail}</div></div>${control}</div>`;
+}
+
+function renderSettings() {
+  const s = state.settings;
+  const head = `<div class="page-head"><div>
+      <h1>Settings</h1>
+      <p>How Mirrorbound sits on your PC.</p>
+    </div></div>`;
+  if (!s) return head + loader("Reading the settings", "", "settings-loading");
+  const shortcuts = s.shortcutsSupported
+    ? settingRow("Start menu", "Press Windows and type Mirrorbound to open it.", switchButton(s.startMenu, "set-shortcut", "startMenu"))
+      + settingRow("Desktop shortcut", "An icon on your desktop.", switchButton(s.desktop, "set-shortcut", "desktop"))
+      + settingRow("Start with Windows", "Starts in the tray when you sign in, so the overlay is ready when you play.", switchButton(s.startWithWindows, "set-shortcut", "startWithWindows"))
+    : settingRow("Shortcuts", "Start menu, desktop and start-with-Windows shortcuts are made on Windows.", "");
+  return head + `
+    <div class="section-head"><h2>Windows</h2></div>
+    <div class="panel overlay-panel">${shortcuts}</div>
+    <div class="section-head"><h2>When you close the window</h2></div>
+    <div class="panel overlay-panel">
+      ${settingRow("Keep running in the tray", "The overlay keeps working while the window is closed. Click the mirror in the taskbar's hidden icons to open it again; right-click it to quit.", switchButton(s.closeToTray, "set-tray"))}
+    </div>
+    <div class="section-head"><h2>Your data</h2></div>
+    <div class="panel overlay-panel">
+      ${settingRow("Data folder", `<span class="selectable">${esc(s.dataFolder)}</span><br>Path of Building, your journal, kept builds and settings. Move or back up this folder to keep them.`, `<button class="btn small" data-action="open-data">Open</button>`)}
+    </div>`;
+}
+
 // ---------------------------------------------------------------- profit
 
 async function openProfit() {
@@ -1247,12 +1332,12 @@ function rate(row) {
 const VERDICT = {
   best: ["Your best earner", "pos"],
   above: ["Above your average", "pos"],
-  below: ["Below your average: do less", "differs"],
-  losing: ["Loses you money: stop", "neg"],
+  below: ["Below average: do less", "differs"],
+  losing: ["Losing money: stop", "neg"],
 };
 
 function verdictText(row) {
-  if (row.verdict === "unsure") return [`Play ${duration(Math.max(60, 3600 - row.seconds))} more to judge`, "faint"];
+  if (row.verdict === "unsure") return [`Judged after ${duration(Math.max(60, 3600 - row.seconds))} more`, "faint"];
   return VERDICT[row.verdict] ?? [row.verdict, ""];
 }
 
@@ -1435,7 +1520,7 @@ function renderOverlay() {
     <div class="panel overlay-panel">
       <div class="overlay-row">
         <div><strong>Check items I copy in game</strong><div class="muted">Hover an item and press Ctrl+C. Path of Building tries it in every slot it fits on your open build, and the verdict shows at the top right of the screen.</div></div>
-        <button class="switch ${on ? "on" : ""}" data-action="overlay-switch" role="switch" aria-checked="${on}" title="${on ? "Turn off" : "Turn on"}"><i></i></button>
+        ${switchButton(on, "overlay-switch")}
       </div>
       <div class="overlay-row">
         <div><strong>Build card</strong><div class="muted">Ctrl+Shift+D shows or hides your build's key numbers, resistances and next steps. Pressed while an item verdict shows, it dismisses that first.</div></div>
@@ -1911,9 +1996,12 @@ function renderGear() {
         <select class="input" id="currency">${[["exalted", "Exalted"], ["divine", "Divine"], ["chaos", "Chaos"]].map(([v, l]) => `<option value="${v}" ${t.currency === v ? "selected" : ""}>${l}</option>`).join("")}</select></span></label>
     </div></div>`;
 
+  // Art frames only when there is art (or it is still coming): with none
+  // at all (offline), nine empty squares are noise.
+  const frames = g.slots.some((s) => icons[iconName(s)] !== null);
   const slots = `<div class="slot-grid">${g.slots.map((s) => `
     <button class="slot-card ${g.selected === s.slot ? "on" : ""}" data-slot="${esc(s.slot)}" ${state.busy ? 'aria-disabled="true"' : ""}>
-      ${iconImg(iconName(s))}<span class="slot-text"><span class="slot-name">${esc(s.slot)}</span><span class="slot-item ${rarityClass(s.rarity)}">${esc(s.item.split(", ")[0])}</span><span class="slot-base">${esc(s.base)}</span></span>
+      ${iconImg(iconName(s), frames)}<span class="slot-text"><span class="slot-name">${esc(s.slot)}</span><span class="slot-item ${rarityClass(s.rarity)}">${esc(s.item.split(", ")[0])}</span><span class="slot-base">${esc(s.base)}</span></span>
     </button>`).join("")}</div>`;
 
   let detail = "";
@@ -2160,7 +2248,7 @@ function renderPlan() {
       <h1>Passive tree plan</h1>
       <p>The best passive swaps for your build, step by step, at the same point count.</p>
     </div></div>
-    <div class="toolbar" style="margin-bottom:16px">
+    <div class="panel toolbar-panel"><div class="toolbar">
       <span class="field-label">Goal</span>
       <div class="seg">${[["damage", "Damage"], ["survival", "Survival"]].map(([v, l]) => {
         const off = v === "damage" && !hasDamage;
@@ -2173,6 +2261,7 @@ function renderPlan() {
       <span class="spacer"></span>
       <span class="faint">${total ? `${keptCount} of ${total} conditions kept · <button class="link" data-view="realistic">change</button>` : ""}</span>
       <button class="btn primary" data-action="plan" ${state.busy ? 'aria-disabled="true"' : ""}>${p ? "Rebuild plan" : "Build plan"}</button>
+    </div>
     </div>`;
 
   if (busyHere()) {
@@ -2303,6 +2392,13 @@ document.addEventListener("click", async (event) => {
       setTimeout(() => { state.searchCopied = false; render(); }, 2000);
       return;
     case "overlay-switch": setOverlayOn(!state.overlayOn); return;
+    case "set-shortcut": return changeSetting("set_shortcut", { kind: target.dataset.kind, on: !state.settings?.[target.dataset.kind] });
+    case "set-tray": return changeSetting("set_close_to_tray", { on: !state.settings?.closeToTray });
+    case "open-data": return invoke("open_data_folder").catch((err) => { state.error = String(err); render(); });
+    case "offer-add":
+      await changeSetting("set_shortcut", { kind: "startMenu", on: true });
+      return changeSetting("shortcuts_offered");
+    case "offer-skip": return changeSetting("shortcuts_offered");
     case "overlay-preview": window.__TAURI__.event.emitTo("overlay", "overlay-toggle"); return;
     case "example": return loadExample();
     case "ask": return askQuestion(document.getElementById("ask-input")?.value ?? "");
@@ -2371,6 +2467,7 @@ document.addEventListener("search", (event) => {
 document.addEventListener("change", (event) => {
   if (event.target.id === "market-league") { state.market.league = event.target.value; state.market.mode = "now"; state.market.now = null; loadMarket(); return; }
   if (event.target.id === "p-kind") { state.profit.kind = event.target.value; return; }
+  if (event.target.dataset.setup) { state.setup[event.target.dataset.setup] = event.target.checked; render(); return; }
   if (event.target.id === "market-day") { state.market.day = Number(event.target.value); loadMarket(); return; }
   if (event.target.id === "ask-model") {
     state.ask.model = event.target.value;
@@ -2397,7 +2494,7 @@ document.addEventListener("keydown", (event) => {
     const index = Number(event.key) - 1;
     const page = document.querySelectorAll(".rail .nav button[data-view]")[index];
     // The home screen has no sidebar: its tools, in the sidebar's order.
-    const home = !document.querySelector(".rail") && ["profit", "ask", "market", "overlay"][index];
+    const home = !document.querySelector(".rail") && ["profit", "ask", "market", "overlay", "settings"][index];
     if (page) {
       event.preventDefault();
       page.click();
@@ -2459,6 +2556,7 @@ setInterval(() => {
 
 refreshEngine().catch((err) => { state.error = String(err); render(); });
 refreshProfit();
+loadSettings();
 refreshAsk().catch(() => {});
 invoke("set_overlay", { on: state.overlayOn }).catch(() => {});
 refreshSaved();

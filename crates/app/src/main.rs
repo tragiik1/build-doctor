@@ -12,6 +12,7 @@ mod key;
 mod library;
 mod overlay;
 mod pob_builds;
+mod settings;
 mod update;
 
 use std::collections::HashMap;
@@ -35,6 +36,8 @@ pub(crate) struct AppState {
     icons: Arc<icons::Icons>,
     /// What the player tried and what it earned.
     journal: Arc<journal::Journal>,
+    /// The app's own settings (closing to the tray).
+    settings: Arc<settings::Settings>,
     /// Results of builds opened this session, by the build's exact XML, so
     /// opening one again (or reloading an unchanged file) is instant. PoB's
     /// results for a build are deterministic.
@@ -807,6 +810,8 @@ async fn install_update(app: AppHandle, release: update::Release) -> CommandResu
     })
     .await
     .map_err(|e| e.to_string())??;
+    // The new copy must not find this one still holding the one-copy lock.
+    tauri_plugin_single_instance::destroy(&app);
     app.restart();
 }
 
@@ -862,6 +867,95 @@ async fn blocking<T: Send + 'static>(
         .map_err(|e| e.to_string())?
 }
 
+const TRAY: &str = "main";
+
+/// Shows the main window and brings it to the front.
+fn show_main(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+/// The icon in the taskbar's notification area: click to open, right-click
+/// for the menu.
+fn tray(app: &AppHandle) -> tauri::Result<()> {
+    use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+    let open = MenuItem::with_id(app, "open", "Open Mirrorbound", true, None::<&str>)?;
+    let card = MenuItem::with_id(app, "card", "Show build card", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+    let menu = Menu::with_items(
+        app,
+        &[&open, &card, &PredefinedMenuItem::separator(app)?, &quit],
+    )?;
+    let mut builder = TrayIconBuilder::with_id(TRAY)
+        .tooltip("Mirrorbound")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "open" => show_main(app),
+            "card" => {
+                let _ = app.emit_to(overlay::LABEL, "overlay-toggle", ());
+            }
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_main(tray.app_handle());
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+    builder.build(app)?;
+    Ok(())
+}
+
+#[tauri::command]
+fn app_settings(state: State<'_, AppState>) -> settings::View {
+    state.settings.view()
+}
+
+#[tauri::command]
+fn set_close_to_tray(state: State<'_, AppState>, on: bool) -> CommandResult<settings::View> {
+    state.settings.set_close_to_tray(on)?;
+    Ok(state.settings.view())
+}
+
+#[tauri::command]
+fn set_shortcut(
+    state: State<'_, AppState>,
+    kind: settings::Shortcut,
+    on: bool,
+) -> CommandResult<settings::View> {
+    settings::set_shortcut(kind, on)?;
+    Ok(state.settings.view())
+}
+
+/// The "add to the Start menu" offer was answered (yes or no): not asked
+/// again.
+#[tauri::command]
+fn shortcuts_offered(state: State<'_, AppState>) -> CommandResult<settings::View> {
+    state.settings.mark_offered()?;
+    Ok(state.settings.view())
+}
+
+#[tauri::command]
+fn open_data_folder(app: AppHandle, state: State<'_, AppState>) -> CommandResult<()> {
+    use tauri_plugin_opener::OpenerExt;
+    app.opener()
+        .open_path(state.data.root().display().to_string(), None::<&str>)
+        .map_err(|e| format!("Could not open the folder: {e}"))
+}
+
 /// The app's folders (WebView data, window position) are named after its
 /// identifier; those from before the rename are moved to the new name once,
 /// so settings carry over. Before any window opens.
@@ -900,6 +994,7 @@ fn main() {
             library: library::Library::new(data.root()),
             icons: Arc::new(icons::Icons::new(data.root())),
             journal: Arc::new(journal::Journal::new(data.root())),
+            settings: Arc::new(settings::Settings::new(data.root())),
             cache: Mutex::new(Vec::new()),
             overlay_on: AtomicBool::new(true),
             data,
@@ -913,19 +1008,41 @@ fn main() {
             stop_answer: Arc::new(AtomicBool::new(false)),
             hotkeys_taken: Mutex::new(Vec::new()),
         })
-        // Closing the main window quits: the overlay window would otherwise
-        // keep the app running unseen, holding its hotkeys.
+        // Closing the main window either keeps the app in the tray (the
+        // overlay keeps working, the tray icon shows it runs) or quits.
+        // Never both hidden and running without the tray icon.
         .on_window_event(|window, event| {
-            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
-                window.app_handle().exit(0);
+            if window.label() != "main" {
+                return;
+            }
+            match event {
+                tauri::WindowEvent::CloseRequested { api, .. }
+                    if window.state::<AppState>().settings.close_to_tray()
+                        && window.app_handle().tray_by_id(TRAY).is_some() =>
+                {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+                tauri::WindowEvent::Destroyed => window.app_handle().exit(0),
+                _ => {}
             }
         })
+        // One copy at a time: starting the app again shows the one running
+        // (in the tray, say) instead of a second copy.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            show_main(app)
+        }))
         .plugin(tauri_plugin_opener::init())
         // The main window opens where it was last closed, at its size. The
-        // overlay always goes to its own place.
+        // overlay always goes to its own place. Whether it shows is decided
+        // at start (not when the app was quit from the tray, window hidden).
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_denylist(&[overlay::LABEL])
+                .with_state_flags(
+                    tauri_plugin_window_state::StateFlags::all()
+                        & !tauri_plugin_window_state::StateFlags::VISIBLE,
+                )
                 .build(),
         )
         .plugin(
@@ -957,6 +1074,14 @@ fn main() {
             }
             overlay::watch_clipboard(app.handle().clone());
             overlay::register_hotkeys(app.handle().clone());
+            if let Err(err) = tray(app.handle()) {
+                eprintln!("The tray icon could not be made: {err}");
+            }
+            settings::refresh_shortcuts();
+            // Started with Windows: stay in the tray until opened.
+            if !std::env::args().any(|a| a == settings::IN_TRAY) {
+                show_main(app.handle());
+            }
             // The game log is read into a running session every few seconds,
             // so area times are right even while the window is hidden.
             let journal = Arc::clone(&app.state::<AppState>().journal);
@@ -1018,6 +1143,11 @@ fn main() {
             stop_answer,
             new_conversation,
             app_info,
+            app_settings,
+            set_close_to_tray,
+            set_shortcut,
+            shortcuts_offered,
+            open_data_folder,
             check_update,
             install_update
         ])
