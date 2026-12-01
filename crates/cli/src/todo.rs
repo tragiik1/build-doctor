@@ -1,4 +1,4 @@
-//! `doctor todo`: prints [`analysis::plan`].
+//! `mirrorbound-cli todo`: prints [`analysis::plan`].
 
 use std::fs;
 use std::path::PathBuf;

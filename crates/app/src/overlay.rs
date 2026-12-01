@@ -38,7 +38,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         None => (0.0, TOP),
     };
     let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("overlay.html".into()))
-        .title("Build Doctor overlay")
+        .title("Mirrorbound overlay")
         .inner_size(WIDTH, HEIGHT)
         .position(x, y)
         .transparent(true)
@@ -113,7 +113,7 @@ pub fn on_copied(app: &AppHandle, text: String) {
         send(ItemEvent::Failed {
             name,
             rarity,
-            error: "Open a build in Build Doctor to check items against it.".into(),
+            error: "Open a build in Mirrorbound to check items against it.".into(),
         });
         return;
     };
@@ -168,7 +168,7 @@ pub fn copy_search(app: &AppHandle) {
     });
     let event = match found {
         None => SearchEvent::Failed {
-            error: "Open a build in Build Doctor and let its plan finish first.".into(),
+            error: "Open a build in Mirrorbound and let its plan finish first.".into(),
         },
         Some(None) => SearchEvent::Failed {
             error: "Your build needs none of the stats a search can find.".into(),

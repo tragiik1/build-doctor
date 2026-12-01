@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 /// The coach's standing instructions.
 pub const SYSTEM: &str = "\
-You are the coach inside Build Doctor, a desktop app for Path of Exile 2 players. The app runs \
+You are the coach inside Mirrorbound, a desktop app for Path of Exile 2 players. The app runs \
 Path of Building (PoB) for PoE2 on the player's build. Players come to you because they want an \
 expert who is never wrong about their numbers: a top player and theorycrafter who explains what \
 to do next, why it matters, and what it costs.
@@ -112,7 +112,7 @@ pub fn general_context(pob_version: &str, today: &str) -> String {
          {pob_version}'s game data still answers through find_unique and gem_info, the market \
          tool and web search work, and the tools that calculate a build (what_if_modifiers, \
          get_stats, equip_item, slot_values) do not. Do not invent the player's numbers; when an \
-         answer depends on their build, say that opening it in Build Doctor lets you measure it."
+         answer depends on their build, say that opening it in Mirrorbound lets you measure it."
     )
 }
 

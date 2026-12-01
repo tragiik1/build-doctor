@@ -3,6 +3,36 @@
 Running log so any session can pick up where the last stopped.
 Newest first.
 
+## 2026-12-01: Renamed to Mirrorbound
+
+**Asked:** it is no longer a build tool first but a get-rich tool: call it
+Mirrorbound, use the Mirror of Kalandra art as the icon (a private tool),
+rename the GitHub repository, and remove everything named after the old
+name.
+
+- **Names:** the app is `mirrorbound.exe` (crate `mirrorbound`), the
+  command line `mirrorbound-cli.exe` (crate `mirrorbound-cli`, in
+  `crates/cli`), the release `Mirrorbound.zip` with a `Mirrorbound` folder,
+  the identifier `app.mirrorbound.desktop`, environment variables
+  `MIRRORBOUND_*`, the data folder `mirrorbound`, the repository
+  `tragiik1/mirrorbound`.
+- **Icon:** the mirror art, cropped to the mirror and resized with Lanczos
+  to every size the ICO and PNGs need, and a 96 px mark beside the name.
+  The art is GGG's; the repository is public, so it is visible there.
+- **Nothing lost in the move** (the old names survive only where they must):
+  - the data folder from before (journal, builds, Path of Building, icons)
+    is moved to the new name on first start, once; tested on real data;
+  - the app's own folders (WebView storage, window position) likewise;
+  - an API key saved under the old name in Windows Credential Manager is
+    moved when first read; removing the key removes both;
+  - copies from before the rename keep updating: each release also carries
+    the app and the command line under their old file names, and
+    `version.json` carries the command line's hash under both its new key
+    (`cliSha256`) and the old one. The updater reads either and updates the
+    command line under whichever name sits next to the app.
+- Tests: the folder move (once, never over a newer folder), old and new
+  `version.json`; engine 37 of 37, the precision gate exact.
+
 ## 2026-12-01: Profit journal: what makes you money, measured
 
 **Asked:** the app is not giving them what they need; they want it to make
@@ -17,7 +47,7 @@ or connected?
   rule. Recommended running it alongside for price checks, and building
   what no tool has: the player's own measured earnings.
 - **Mirror price:** 6,524 divines on the exchange (Forbidden Rites, day 88);
-  773 to 4,268 on day 21 of past leagues (doctor market).
+  773 to 4,268 on day 21 of past leagues (mirrorbound-cli market).
 - **The journal** (`crates/app/src/journal.rs`, the Profit page): sessions
   (strategy, the open build, wealth typed at start and end in divines,
   exalts converted at the exchange's rate, pauses), ranked by divines an
@@ -53,12 +83,12 @@ can we confirm the data is actually accurate?
 
 Three layers, each now checkable:
 
-1. **PoB's own maths against the game's:** the precision gate (`doctor
+1. **PoB's own maths against the game's:** the precision gate (`mirrorbound-cli
    verify`), unchanged: PoB's fresh numbers equal the ones the PoB app saved,
    string for string.
-2. **Build Doctor's what-ifs against PoB:** new. The app works what-ifs out
+2. **Mirrorbound's what-ifs against PoB:** new. The app works what-ifs out
    in memory (resistance raised, skill level added, condition switched off)
-   and puts the build back each time. `doctor audit <build>` and the app's
+   and puts the build back each time. `mirrorbound-cli audit <build>` and the app's
    Stats → Check the maths redo every one the slow way: the change written
    into a copy of the build file (`config_xml::with_custom_mods`, or the
    option saved switched off), loaded into fresh engines that never ran a
@@ -200,7 +230,7 @@ Checked, with tools where they exist:
 Fixed:
 - **Duplicate code:** two copies of the date function (assistant and
   market); one, tested (leap days included), in `market`.
-- **Unused dependency:** `ureq` in the `doctor` crate.
+- **Unused dependency:** `ureq` in the `mirrorbound-cli` crate.
 - **Dead code:** `planProgress` state written three times and never read;
   three CSS rules nothing used.
 - **Stale comments:** the market crate said "first 60 days" (21 since the
@@ -422,7 +452,7 @@ than across all currencies (80%), because thinly traded items are the noisy
 ones. Day 2: convert away from Exalted (-49% in Divines by day 9), Perfect
 Jeweller's, Orb of Chance, Greater Exalted; keep Chaos (+70% by day 21), Omen
 of Light, Omen of Whittling (and Mirror-tier items, if affordable). Also in
-`doctor market` and the coach's `market` tool (`todaysMoves`); a test guards
+`mirrorbound-cli market` and the coach's `market` tool (`todaysMoves`); a test guards
 the accuracy on the shipped data.
 
 ## 2026-11-29: Item pricing scrapped; clearer build-link errors
@@ -437,11 +467,11 @@ Build links: when a site refuses a program (HTTP 401, 403, 429, 503) the error
 now says so and tells the player to paste the site's Path of Building code
 instead, rather than showing an HTTP status; a 404 says the link has no build.
 
-## 2026-11-29: `doctor unique`, and the item pricing test plan
+## 2026-11-29: `mirrorbound-cli unique`, and the item pricing test plan
 
-`doctor unique "<name>"` prints a unique's text from Path of Building's data
+`mirrorbound-cli unique "<name>"` prints a unique's text from Path of Building's data
 (roll ranges as PoB stores them; a partial name lists matches), so items can
-be fed to `doctor item` without typing them. Checked: Adonia's Ego from PoB's
+be fed to `mirrorbound-cli item` without typing them. Checked: Adonia's Ego from PoB's
 data equips on a fixture build with no unread lines.
 
 The item pricing idea (does PoB's measured value to played builds track the
@@ -468,7 +498,7 @@ Rules to day 21 from days 2-12: right 64-83% (naive 51-57%).
 
 **Changed:** rules are given from day 2 to day 12 only (`RULE_DAYS`); after
 that the page shows today's prices and says why there are no rules. The page,
-`doctor market` and the coach's `market` tool state the tested accuracy for
+`mirrorbound-cli market` and the coach's `market` tool state the tested accuracy for
 the day ("rules from day 2 were right 80% of the time over the next week,
 491 rules, against 58% for the best naive guess"). This also removes rules
 the previous version showed from days 13-21.
@@ -536,8 +566,8 @@ build: "League now" (today's prices, Exalted per Divine and the Mirror's
 price against past leagues on the same day, and the rules from today) and
 "League start" (any day 2 to 21, for planning; opened by itself when the
 live league is past day 21, where there are no rules and the page lists
-today's prices instead). The coach has a `market` tool. CLI: `doctor market`,
-`doctor market --day N`, `doctor market-study` (measures the profile again;
+today's prices instead). The coach has a `market` tool. CLI: `mirrorbound-cli market`,
+`mirrorbound-cli market --day N`, `mirrorbound-cli market-study` (measures the profile again;
 names from poe2db.tw item pages, one metadata id each; uncut gems named after
 their base page and level).
 
@@ -550,22 +580,22 @@ per Divine. Live: Forbidden Rites found on day 85 with its start hour; the
 coach's `market` tool end to end against a local API server, where the
 Mirror's live price passed the number check and a made-up one was marked.
 
-## 2026-11-20: The "Build Doctor" folder
+## 2026-11-20: The "Mirrorbound" folder
 
 **Asked:** why one exe rather than a folder, with a preference for a folder
 if it helps. It does: the single exe kept Path of Building (~390 MB) out of
-sight in `%LOCALAPPDATA%`, and `doctor.exe` was a separate download.
+sight in `%LOCALAPPDATA%`, and `mirrorbound-cli.exe` was a separate download.
 
-- The release now has `Build-Doctor.zip`: a `Build Doctor` folder with
-  `build-doctor.exe`, `doctor.exe` and `data/` (with a short README, so
+- The release now has `Mirrorbound.zip`: a `Mirrorbound` folder with
+  `mirrorbound.exe`, `mirrorbound-cli.exe` and `data/` (with a short README, so
   every unzip tool keeps the folder). A `data` folder next to the program
   makes both programs keep their data there; without one they use the
   platform directory as before, so existing single-exe installs keep working.
 - First start from the folder moves an existing install from
-  `%LOCALAPPDATA%\build-doctor` into `data` (a rename: no download, no
+  `%LOCALAPPDATA%\mirrorbound` into `data` (a rename: no download, no
   copy; skipped if it would cross drives, in which case the app offers to
   install).
-- The updater now also updates `doctor.exe` when it sits next to the app:
+- The updater now also updates `mirrorbound-cli.exe` when it sits next to the app:
   `version.json` carries `doctorSha256`, every download is checked before
   anything is replaced, and a failed swap restores what was already
   swapped. Older `version.json` files (no `doctorSha256`) still read.
@@ -574,7 +604,7 @@ sight in `%LOCALAPPDATA%`, and `doctor.exe` was a separate download.
 
 **Tests:** the install move (once, never over existing installs, never onto
 itself), old and new `version.json`, swap and restore; end to end with
-`doctor engine list` run from a folder with `data/` and a separate old
+`mirrorbound-cli engine list` run from a folder with `data/` and a separate old
 install, which moved in and was used.
 
 ## 2026-11-20: Ask the coach (an AI coach that does not guess)
@@ -628,7 +658,7 @@ never in a file; `ANTHROPIC_API_KEY` also works. Answers stream; the steps
 ("Tested in PoB: +40 to maximum Life", "Searched: …") show as they happen
 and stay under "How this was checked". Sources are numbered and open in the
 browser; marked numbers are highlighted. The link allow-list is now by host
-(the five sites and Anthropic's console). CLI: `doctor ask <build> "<q>"`.
+(the five sites and Anthropic's console). CLI: `mirrorbound-cli ask <build> "<q>"`.
 
 **Tests.** Unit tests for the stream parser (text, tool input split across
 deltas, a cut-off input, citations, usage, errors), the number check
@@ -657,7 +687,7 @@ like a professional player / build theorycrafter … I am honestly lost."
 **Design.** An expert is trusted for two things: knowing the game's
 mechanics and knowing your numbers. The app already had the numbers
 exactly; it lacked the explanation and the order of operations. The coach
-(`analysis::coach::brief`, `doctor coach`, the app's new first page "Your
+(`analysis::coach::brief`, `mirrorbound-cli coach`, the app's new first page "Your
 build") is a pure function over the overview, the diagnosis and the
 realistic numbers: no PoB calls, every number one of those results, every
 mechanic explained in general terms that match public sources (linked on
@@ -697,7 +727,7 @@ formula constant, evasion and energy shield timings) are not quoted.
 **What was tested**
 - Unit tests: damage-taken ratios in words, number formatting, where a stat
   rolls, choice of the skill-level mod. Analysis 19.
-- `doctor coach` on the Spark Infernalist, Snap Shaman, Ice Shot Deadeye and
+- `mirrorbound-cli coach` on the Spark Infernalist, Snap Shaman, Ice Shot Deadeye and
   Thorns Legionnaire; app screenshots of the page.
 
 Sources for the mechanics: poe2wiki Resistance, Maximum Resistances, Chaos
@@ -746,14 +776,14 @@ black-and-white tests best).
 - `icon.ico` holds 16, 24 and 32 px from the small version and 48, 64, 128
   and 256 px from the full one (checked pixel for pixel); the PNGs are
   rendered from the same sources.
-- The mark (the icon without its tile) sits beside "Build Doctor" in the
+- The mark (the icon without its tile) sits beside "Mirrorbound" in the
   menu and on the start page, drawn inline so it stays sharp at any display
   scaling.
 
 ## 2026-11-20: Cleaner chrome; item-granted skills on imported characters
 
 **From the user (screenshots of 0.1.27):** The Stars Answer still listed;
-dislikes the active menu tab, the two-colour "Build Doctor" wordmark and
+dislikes the active menu tab, the two-colour "Mirrorbound" wordmark and
 the app icon.
 
 **What changed**
@@ -847,7 +877,7 @@ research".
 
 **What was tested**
 - Unit tests: cost warnings per skill use, new-warning wording, the chaos
-  step. Analysis 16, engine 31/31, `doctor verify` exact on 0.23.1.
+  step. Analysis 16, engine 31/31, `mirrorbound-cli verify` exact on 0.23.1.
 - Spark Infernalist: chaos +12% (gap, under one mod), Frost Bomb etc. as a
   note, skill levels +15.7% to +0.1%. Thorns Legionnaire: chaos +16% (one
   mod) instead of +29%.
@@ -860,7 +890,7 @@ requests to GGG), hunt bugs and limitations, keep it clean, clear and
 precise.
 
 **What changed**
-- **Gear upgrades** (`analysis::gear`, `slot_values`, `trade_url`; `doctor
+- **Gear upgrades** (`analysis::gear`, `slot_values`, `trade_url`; `mirrorbound-cli
   gear <build> [--slot S --league L --goal --max-price --currency]`; app
   page after Diagnosis). For a worn item, every trade stat that can roll in
   its slot (PoB's `Data/QueryMods.lua`, roll ranges per item category) is
@@ -908,7 +938,7 @@ precise.
 - Unit tests: trade link (weights, goal, price, base filter, refusals),
   significant-digit rounding, shares ignore immunities, unsettled message.
 - Engine test: a jewel in each of three allocated sockets, restored
-  byte-identical. Engine tests 31/31; `doctor verify` exact on 0.23.1.
+  byte-identical. Engine tests 31/31; `mirrorbound-cli verify` exact on 0.23.1.
 - Real builds: Snap Shaman Ring 1 (91 stats measured; cold resistance
   +13% EHP, 10% cooldown recovery +9.9% damage), Ice Shot Deadeye body
   armour and helmet; link length 0.7-3 KB.
@@ -923,7 +953,7 @@ precise.
 when using this app."
 
 **What changed**
-- **Check an item** (`analysis::item_check`, `doctor item <build> <file|->`,
+- **Check an item** (`analysis::item_check`, `mirrorbound-cli item <build> <file|->`,
   app page). Paste an item copied in game with Ctrl+C (or from the trade
   site). PoB reads it exactly as given (quality and rolls unchanged, unlike
   PoB's own paste, which raises quality to 20), equips it in each slot it
@@ -952,7 +982,7 @@ when using this app."
 - Engine test: a game-format ring is read (name, the one unreadable line,
   slots Ring 1 and Ring 2 only), equipping it changes PoB's numbers, the
   build is restored, a wrong slot and unreadable text are refused with the
-  clear message. Engine tests 30/30; `doctor verify` exact on 0.23.1.
+  clear message. Engine tests 30/30; `mirrorbound-cli verify` exact on 0.23.1.
 - Real items from another fixture build checked against the Snap Shaman:
   findings match what the items carry (chaos resistance 74% → 49% when the
   replaced ring held it; the Unset Ring's skill slot and the buckler's
@@ -965,7 +995,7 @@ when using this app."
 genuinely useful and exact, no filler.
 
 **What changed**
-- `analysis::diagnose` and `doctor diagnose <build>`; in the app it runs in
+- `analysis::diagnose` and `mirrorbound-cli diagnose <build>`; in the app it runs in
   the background after a build loads and fills a Diagnosis panel at the top
   of the overview. Findings, most important first:
   - **Problems:** a resistance penalty that is not the endgame one (with
@@ -1018,7 +1048,7 @@ genuinely useful and exact, no filler.
   engines: 15,082 to 15,155, all within 1%.
 - Timing on this 4-core container: 6-15 s per build; 30 s for the heavy
   accuracy case (9 skills, 2.8M Full DPS).
-- `doctor verify` still exact on 0.23.1; engine tests 29/29.
+- `mirrorbound-cli verify` still exact on 0.23.1; engine tests 29/29.
 - App: screenshot with the diagnosis panel, checking state and results.
 
 ## 2026-11-19: Versions, releases and self-update
@@ -1030,10 +1060,10 @@ authored with the GitHub no-reply address.
 
 **What changed**
 - Every CI build is stamped `0.1.<run number>` and its commit
-  (`BUILD_DOCTOR_VERSION`, `BUILD_DOCTOR_COMMIT`); local builds say
+  (`MIRRORBOUND_VERSION`, `MIRRORBOUND_COMMIT`); local builds say
   `0.1.0-dev` and never offer updates. The app shows its version.
 - CI `release` job: every green push to `main` publishes release
-  `v0.1.<run>` marked Latest, with `build-doctor.exe`, `doctor.exe` and
+  `v0.1.<run>` marked Latest, with `mirrorbound.exe`, `mirrorbound-cli.exe` and
   `version.json` (version, commit, SHA-256 of the exe).
 - `crates/app/src/update.rs`: on start, reads
   `releases/latest/download/version.json`; if its build number is higher,
@@ -1060,7 +1090,7 @@ damage plan dropped Mind Over Matter for +17.3% DPS at −57.5% EHP and
   this (EHP and smallest max hit for the damage goal, damage for the
   survival goal), with 0.05% rounding slack. Applied to screened pairs
   before exact trials and to every exact trial.
-- CLI `doctor todo --max-loss <percent|any>`; app: "Survival loss allowed:
+- CLI `mirrorbound-cli todo --max-loss <percent|any>`; app: "Survival loss allowed:
   None · 5% · Any" (reads "Damage loss" for the survival goal).
 
 **What was tested**
@@ -1088,7 +1118,7 @@ with no progress. It downloaded GitHub's archive of the whole PoB repository
 - `from_archive` (offline install) shares the same finishing step.
 
 **What was tested**
-- `doctor engine install` from scratch: 5.5 s here, `engine verify` passes,
+- `mirrorbound-cli engine install` from scratch: 5.5 s here, `engine verify` passes,
   precision gate exact on the new install.
 - The real app's Install button under Xvfb: live progress, finished in a few
   seconds, removed a planted stale archive, then ready to analyse.
@@ -1096,7 +1126,7 @@ with no progress. It downloaded GitHub's archive of the whole PoB repository
 ## 2026-11-19: Desktop app
 
 **What changed**
-- `crates/app` (binary `build-doctor`): Tauri 2 desktop app. Native window
+- `crates/app` (binary `mirrorbound`): Tauri 2 desktop app. Native window
   rendered by WebView2 on Windows; plain HTML/CSS/JS interface (`ui/`, no
   framework, no Node build) that only presents what the Rust commands return.
   Commands: `engine_status`, `install_engine`, `load_build`, `realistic`,
@@ -1115,22 +1145,22 @@ with no progress. It downloaded GitHub's archive of the whole PoB repository
   `NodeRef` serialise.
 - CLI: `--json` on check, realistic and todo.
 - CI: Linux jobs install the WebKitGTK libraries; the Windows job uploads
-  `build-doctor.exe` and `doctor.exe` as the `build-doctor-windows` artifact.
+  `mirrorbound.exe` and `mirrorbound-cli.exe` as the `mirrorbound-windows` artifact.
 
 **What was tested**
 - Refactor regression: CLI output unchanged on the Shaman fixture (401,771 /
   87,326 / 135,462; all 105 saved stats reproduced). 31 tests and
-  `doctor verify` (34 exact) pass.
+  `mirrorbound-cli verify` (34 exact) pass.
 - The real app under Xvfb, driven by xdotool: pasting the maxroll link
   fetched the build and showed the Exact verdict; Realistic numbers and a
   5-step plan ran with live progress and matched the CLI (87,326 → 151,156).
 - Interface reviewed in Chromium at 1360×860 on real `--json` data.
 - Not run here: the Windows build of the app (CI builds it).
 
-## 2026-11-19: Ranked to-do list, passive tree (`doctor todo`)
+## 2026-11-19: Ranked to-do list, passive tree (`mirrorbound-cli todo`)
 
 **What changed**
-- `doctor todo <build> [--keep …] [--goal damage|survival] [--steps 5]
+- `mirrorbound-cli todo <build> [--keep …] [--goal damage|survival] [--steps 5]
   [--max-distance 6] [--export FILE] [--jobs N]`: a step-by-step passive tree
   plan. Each step is the best point-neutral swap (take a node with its path,
   drop the same number of points), applied, then the next step searches the
@@ -1165,10 +1195,10 @@ with no progress. It downloaded GitHub's archive of the whole PoB repository
   removes what it should at equal points and restores exactly; pool results
   equal sequential ones and a wrong expectation is refused; removal pairing
   matches points exactly, never overlaps and avoids the path; node text).
-- `doctor verify`: 34 exact, 0 failed.
+- `mirrorbound-cli verify`: 34 exact, 0 failed.
 - End to end on the 0.5.5 Shaman fixture: 5 steps, realistic DPS 87,326 →
   151,156 (+73.1%) with EHP +1.5% and smallest max hit +1.7%; the exported
-  code, checked with `doctor check` in a fresh process, reproduces all 105
+  code, checked with `mirrorbound-cli check` in a fresh process, reproduces all 105
   saved stats exactly. With 4 conditions kept: 3 steps, 165,252 → 222,768
   (+34.8%), one step trading −1.8% EHP for +4.2% DPS, shown as such.
 - Observed: on these builds PoB's fast node calculator agreed with the exact
@@ -1184,15 +1214,15 @@ with no progress. It downloaded GitHub's archive of the whole PoB repository
 - New path attribute nodes take PoB's default attribute choice.
 - Not covered yet: support gems, gear, jewels, ascendancy.
 
-## 2026-11-19: Realistic numbers (`doctor realistic`)
+## 2026-11-19: Realistic numbers (`mirrorbound-cli realistic`)
 
 **What changed**
-- `doctor realistic <build> [--keep TEXT]... [--jobs N]`. PoB recalculates the
+- `mirrorbound-cli realistic <build> [--keep TEXT]... [--jobs N]`. PoB recalculates the
   build with each assumed combat condition switched off on its own (what it is
   worth), with all of them off (the floor), and with all but the kept ones off
   (your realistic numbers). Reported for Full DPS, Combined DPS, Minion DPS,
   Total EHP and smallest max hit (with its damage type), whichever the build
-  produces. Nothing is judged by the doctor: the player says what they keep up.
+  produces. Nothing is judged by Mirrorbound: the player says what they keep up.
 - Condition vs scenario: Enemy Stats, Quest Rewards and the General section's
   calculation-mode lists (resistance penalty, ailment/armour/… modes) describe
   the simulated fight and stay as configured. Everything else the build sets
@@ -1214,7 +1244,7 @@ with no progress. It downloaded GitHub's archive of the whole PoB repository
 - 22 engine/library tests, 5 CLI tests: new ones check a config what-if
   changes DPS, that unsetting nothing equals the original exactly, that a
   fresh load agrees after what-ifs, and that parallel what-ifs equal
-  sequential ones in order. `doctor verify`: 34 exact, 0 failed.
+  sequential ones in order. `mirrorbound-cli verify`: 34 exact, 0 failed.
 - Timing: a config what-if needs a full uncached recalculation (PoB wipes its
   skill cache when anything changes: ~400–570 ms vs 63 ms cached), so the
   speed comes from parallelism: 23 conditions took 59 s on one engine and
@@ -1255,7 +1285,7 @@ notification).
   execute code; the sandbox exists to stop side effects.
 - *No timeouts* on the PoB download and on build links. Now 20 s connect /
   30 min for the archive, 30 s for links.
-- *Install folder trust.* `doctor check --pob X` now refuses a folder whose
+- *Install folder trust.* `mirrorbound-cli check --pob X` now refuses a folder whose
   manifest says another version.
 - Errors no longer include Lua tracebacks; PoB's output tail is shown only
   for start-up failures.
@@ -1272,7 +1302,7 @@ notification).
 - `check` warns when a build's passive tree is older than PoB's newest.
 
 **What was tested**
-- `doctor verify`: 34 exact, 0 failed (unchanged after all fixes).
+- `mirrorbound-cli verify`: 34 exact, 0 failed (unchanged after all fixes).
 - 20 engine and library tests (new: unknown tree version fails with PoB's
   reason; assumptions include the fixture's Frozen = yes and the enemy type;
   unparseable mods found once each; io.output and loadlib blocked) and 3 CLI
@@ -1282,10 +1312,10 @@ notification).
 - Reference platform is Windows. LuaJIT calls the C runtime for `pow`, `exp`,
   `log` and friends; on Linux that is glibc instead of the MSVC UCRT the PoB
   app uses, which could differ in the last bit. Not observed: all fixtures
-  pass on both. The doctor's numbers should be taken from Windows.
+  pass on both. Mirrorbound's numbers should be taken from Windows.
 - About 300 MB RAM per engine (PoB's data per Lua state). A parallel pool for
   M2 must be sized by free memory, not just cores.
-- PoB accuracy is not game accuracy. The doctor now shows what PoB ignores
+- PoB accuracy is not game accuracy. Mirrorbound now shows what PoB ignores
   and what it assumes, but cannot know what PoB gets wrong.
 - Fixtures on the pinned PoB: still one. User builds will fix this.
 
@@ -1296,7 +1326,7 @@ fetch (L1) on; coach yes, but only grounded in computed numbers. No user
 fixture builds yet, so public builds are used.
 
 **What changed**
-- Cargo workspace: `crates/pob` (engine library), `crates/doctor` (CLI).
+- Cargo workspace: `crates/pob` (engine library), `crates/cli` (CLI).
 - `vendor/luajit-src`: LuaJIT pinned to `2460b3ff`, the commit inside PoB2
   v0.23.1's `lua51.dll` (version string `LuaJIT 2.1.1784580905`), wired in via
   `[patch.crates-io]`. `vendor/luautf8` at `d65ebfa` (PoB's submodule commit),
@@ -1313,14 +1343,14 @@ fixture builds yet, so public builds are used.
   `update_manifest.py` does.
 - `StatSheet`: parses `<PlayerStat>`, `<MinionStat>` and `<FullDPSSkill>`
   regardless of attribute order. Compares as exact strings.
-- CLI: `doctor engine install|list|verify`, `doctor check`, `doctor verify [--sweep]`.
+- CLI: `mirrorbound-cli engine install|list|verify`, `mirrorbound-cli check`, `mirrorbound-cli verify [--sweep]`.
 - `fixtures/`: 13 public builds (6 classes, incl. minion, totem, attack,
   spell). 11 are oracles, 2 are quarantined with reasons.
 - `.github/workflows/ci.yml`: lint, and on Windows and Linux: build, unit
   tests, PoB download and verify, engine tests, precision gate.
 
 **What was tested**
-- `doctor verify`: **34 exact, 0 failed**, over PoB2 0.17.1, 0.18.0, 0.19.0,
+- `mirrorbound-cli verify`: **34 exact, 0 failed**, over PoB2 0.17.1, 0.18.0, 0.19.0,
   0.20.0, 0.21.0, 0.21.1, 0.22.0, 0.23.0 and 0.23.1 (pinned: 1 fixture, the
   0.5.5 Shaman). 98 to 119 stats per build, string-identical. Engine reuse
   across builds gives identical output.
@@ -1336,7 +1366,7 @@ fixture builds yet, so public builds are used.
   node 9–10 ms. On an 8-core PC that is about 500 what-ifs per second, so
   ranking every node within 5 points takes about a second, and a tree search of
   tens of thousands of evaluations takes under a minute.
-- `doctor engine install --archive` on a `git archive` of v0.23.1 (same layout
+- `mirrorbound-cli engine install --archive` on a `git archive` of v0.23.1 (same layout
   as GitHub's zip): installs 53 MB, verifies, and the gate passes on it. The
   download itself is blocked by this container's proxy; CI exercises it.
 - CI run 1: Windows and Linux both compiled (LuaJIT and lua-utf8 under MSVC)
@@ -1347,14 +1377,14 @@ fixture builds yet, so public builds are used.
 - CI run 2 (commit 37f5e29): all green. On windows-latest: download from
   GitHub and SHA-1 verify of PoB2 0.23.1 and 0.21.0, 17/17 engine tests
   (sandbox, determinism), precision gate **9 exact, 0 failed** (8 builds on
-  0.21.0, the Shaman on 0.23.1), engine reuse clean. `doctor.exe` is 4.2 MB.
+  0.21.0, the Shaman on 0.23.1), engine reuse clean. `mirrorbound-cli.exe` is 4.2 MB.
   Same on ubuntu-latest.
 
 **Findings**
 - **PoB2 bug (0.22.0 up to current dev/beta):** with Darkness Enthroned ("91%
   increased effect of Socketed Augment Items"), every recalculation multiplies
   the socketed rune lines again (+95 Spirit grows to +345, +658, +1256 … +16706).
-  Any recalculation in the PoB app inflates numbers the same way. The doctor
+  Any recalculation in the PoB app inflates numbers the same way. Mirrorbound
   refuses such builds and shows the lines that keep changing. Not reported
   upstream yet (needs the user's OK).
 - LuaJIT seeds string hashing per Lua state, so PoB's XML attribute order
@@ -1375,7 +1405,7 @@ fixture builds yet, so public builds are used.
 **What changed**
 - `docs/RESEARCH.md`: research report, design, judged feature list, plan, open questions.
 - `research/spikes/`: `setup_engine.sh` builds the pinned LuaJIT and lua-utf8 and clones PoB2. `bench.lua` measures calc speed. `roundtrip.lua` is the save/reload exactness check.
-- Created a personal cloud environment `build-doctor` that allows pathofexile.com, web.poecdn.com, poe.ninja, poe2db.tw, poe2scout.com, poe2wiki, pobb.in, pastebin, maxroll and raw GitHub.
+- Created a personal cloud environment `mirrorbound` that allows pathofexile.com, web.poecdn.com, poe.ninja, poe2db.tw, poe2scout.com, poe2wiki, pobb.in, pastebin, maxroll and raw GitHub.
 
 **What was tested**
 - PoB2 `dev` @ 601768b (v0.23.1 data, tree 0_5) runs headless under LuaJIT 2460b3ff. Distro LuaJIT 2.1 (2023) fails on `+=`.

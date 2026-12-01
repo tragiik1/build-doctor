@@ -1,4 +1,4 @@
-# Build Doctor: research report, design and feature cuts
+# Mirrorbound: research report, design and feature cuts
 
 Date: 2026-11-19. PoE2 1.0 launches 2026-12-11.
 Status: research complete, waiting for go-ahead before the main build.
@@ -38,7 +38,7 @@ Past patches, using GGG's API changelog dates as patch dates:
 
 - GGG publishes the official tree (`grindinggear/poe2-skilltree-export`) shortly before launch. PoB2 follows within **1–3 days**, then ships accuracy fixes for about 2 weeks.
 - 1.0 is larger than any previous patch: tree redesign, ~60 jewel sockets, crit chance removed from regular tree nodes, support gems that adapt to the supported skill, Shadow and Duelist, 200+ bases, 110+ new or reworked uniques, a Duelist Squire that wears items (unverified PoB support). Patch notes are due about one week before launch (~4 Dec, per maxroll).
-- **What this means for launch day.** On 11 December, PoB2 will very likely still have 0.5 data. I won't show 0.5 numbers as if they were 1.0. The tool will refuse to show numbers until the installed PoB2 data version matches the game version. Campaign (Acts 1–6) takes the first day or two anyway; the doctor matters most from maps onward, by which time PoB2 1.0 should exist.
+- **What this means for launch day.** On 11 December, PoB2 will very likely still have 0.5 data. I won't show 0.5 numbers as if they were 1.0. The tool will refuse to show numbers until the installed PoB2 data version matches the game version. Campaign (Acts 1–6) takes the first day or two anyway; Mirrorbound matters most from maps onward, by which time PoB2 1.0 should exist.
 
 ### 1.3 Official API and OAuth
 
@@ -58,7 +58,7 @@ From pathofexile.com/developer/docs (read directly):
   - Macro rule: one action per manual key press.
   - Third-party notice: "This product isn't affiliated with or endorsed by Grinding Gear Games in any way."
 - **Build Planner file format (PoE2 only, official):** the game watches `Documents/My Games/Path of Exile 2/BuildPlanner/*.build`. These are JSON files listing passives, skills, supports and slot hints, each with `level_interval` and hover text (`additional_text`). **A tool may write these files, and the game shows them in-game.**
-- **Character import today, with no app of our own:** use PoB2's own OAuth import in the PoB2 app, then paste the code into the doctor. We must not reuse PoB's client id. That would break "one product per registered application" and would be impersonation.
+- **Character import today, with no app of our own:** use PoB2's own OAuth import in the PoB2 app, then paste the code into Mirrorbound. We must not reuse PoB's client id. That would break "one product per registered application" and would be impersonation.
 
 ### 1.4 Trade site
 
@@ -83,7 +83,7 @@ From pathofexile.com/developer/docs (read directly):
 
 ### 2.1 Principle
 
-PoB does every number. The doctor only does three things: generates candidate changes, asks PoB for the exact before/after, and searches, ranks and explains. Every number on screen carries a reproducible "receipt": PoB version, data version, the config used, and the exact change applied. Re-running the receipt gives the same number.
+PoB does every number. Mirrorbound only does three things: generates candidate changes, asks PoB for the exact before/after, and searches, ranks and explains. Every number on screen carries a reproducible "receipt": PoB version, data version, the config used, and the exact change applied. Re-running the receipt gives the same number.
 
 ### 2.2 Architecture
 
@@ -94,7 +94,7 @@ crates/pob      PoB2 headless: embeds LuaJIT (exact commit the PoB2 app ships) a
                 lua-utf8 in-process, runs PoB's own HeadlessWrapper.lua in a sandbox,
                 loads builds, settles, returns PoB's saved stats. Installs PoB releases
                 from GitHub and verifies every file against PoB's own SHA-1 manifest.
-crates/doctor   CLI today (check, verify, engine). Later: search/ranking engine,
+crates/cli   CLI today (check, verify, engine). Later: search/ranking engine,
                 market data, trade links, Build Planner export, localhost UI, MCP.
 fixtures/       real builds saved by the PoB2 app; their embedded stats are the oracle
 vendor/         pinned LuaJIT and luautf8 sources (see vendor/README.md)
@@ -112,7 +112,7 @@ vendor/         pinned LuaJIT and luautf8 sources (see vendor/README.md)
 
 ### 2.4 Patch-day robustness
 
-1. `doctor update` bumps the pinned PoB2 tag.
+1. `mirrorbound-cli update` bumps the pinned PoB2 tag.
 2. It runs the fixture suite.
 3. It refuses to report numbers if the fixture match drops below 100% or the PoB data version ≠ current game version.
 
@@ -154,7 +154,7 @@ Our code never parses game data itself. It reads everything through PoB. A patch
 
 ### Optional, your call
 
-- **L1 trade fetch.** You press a button, and the doctor runs the search and fetches the top results at PoB-like volumes, through a header-driven limiter with safety margin. It then scores every listing exactly through PoB ("of these 10 rings, #7 is +14% for 1.2 div"). Risk: **low but non-zero.** Same behaviour as PoB2's built-in trader, but on an undocumented endpoint. Default off.
+- **L1 trade fetch.** You press a button, and Mirrorbound runs the search and fetches the top results at PoB-like volumes, through a header-driven limiter with safety margin. It then scores every listing exactly through PoB ("of these 10 rings, #7 is +14% for 1.2 div"). Risk: **low but non-zero.** Same behaviour as PoB2's built-in trader, but on an undocumented endpoint. Default off.
 
 ---
 
@@ -165,7 +165,7 @@ Our code never parses game data itself. It reads everything through PoB. A patch
 | 19–26 Nov | M0 precision harness, M1 diagnosis | All fixtures match PoB-app stats exactly; diagnosis page on your build |
 | 26 Nov–3 Dec | M2 engine, M3 trade links | Ranked change table with costs; trade links per slot; item paste scoring |
 | 3–10 Dec | M4 optimiser + `.build` export; read patch notes (~4 Dec); patch-day rehearsal | Respec plan visible in-game Build Planner; update command tested on a PoB tag bump |
-| 11 Dec → | Launch: guard holds until PoB2 1.0 ships, then `doctor update` | Fixtures re-exported from PoB2 1.0 pass |
+| 11 Dec → | Launch: guard holds until PoB2 1.0 ships, then `mirrorbound-cli update` | Fixtures re-exported from PoB2 1.0 pass |
 | After | M5 Death Replay, M6 Transplant, M7 MCP coach | |
 
 ## 5. Open questions for you

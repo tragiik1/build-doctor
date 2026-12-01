@@ -27,16 +27,16 @@ pub struct Icons {
 impl Icons {
     pub fn new(data_root: &Path) -> Self {
         // For tests against a local server.
-        let local = std::env::var("BUILD_DOCTOR_POE2DB_URL").ok();
+        let local = std::env::var("MIRRORBOUND_POE2DB_URL").ok();
         Self {
             dir: data_root.join("icons"),
             pages: local.clone().unwrap_or_else(|| POE2DB.into()),
             art: local.map_or_else(|| ART.into(), |l| format!("{l}/image/Art/2DItems/")),
             agent: ureq::Agent::config_builder()
                 .user_agent(concat!(
-                    "build-doctor/",
+                    "mirrorbound/",
                     env!("CARGO_PKG_VERSION"),
-                    " (github.com/tragiik1/build-doctor)"
+                    " (github.com/tragiik1/mirrorbound)"
                 ))
                 .timeout_global(Some(Duration::from_secs(20)))
                 .build()

@@ -28,10 +28,10 @@ prices), which blocks the cloud environment.
 3. Builds: the 15 most played ascendancy + main skill combinations on
    poe.ninja's builds, 4 characters each at level 90 or above, spread over
    the ranks; each one's Path of Building export saved to a file once.
-4. Item text from PoB's data, never typed: `doctor unique "<name>" > item.txt`
+4. Item text from PoB's data, never typed: `mirrorbound-cli unique "<name>" > item.txt`
    (PoB uses the middle of each roll range). Leave out any unique for which
-   `doctor item` reports lines PoB cannot read.
-5. For every build and unique: `doctor --json item <build file> item.txt`;
+   `mirrorbound-cli item` reports lines PoB cannot read.
+5. For every build and unique: `mirrorbound-cli --json item <build file> item.txt`;
    keep the best slot's Full DPS and Total EHP change.
 6. Per unique, decided now:
    - *demand*: share of builds where it is an upgrade (Full DPS or Total EHP

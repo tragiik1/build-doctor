@@ -1,6 +1,7 @@
-# build-doctor
+# Mirrorbound
 
-Path of Exile 2 build doctor. Every number comes from Path of Building PoE2's
+What makes you money in Path of Exile 2, and what your build really does.
+Every number comes from Path of Building PoE2's
 own calculation code, run headless on the exact LuaJIT build the PoB2 app
 ships, and is checked against builds saved by the PoB2 app.
 
@@ -9,20 +10,20 @@ ships, and is checked against builds saved by the PoB2 app.
 
 ## Desktop app
 
-Download `Build-Doctor.zip` from
-[the latest release](https://github.com/tragiik1/build-doctor/releases/latest),
+Download `Mirrorbound.zip` from
+[the latest release](https://github.com/tragiik1/mirrorbound/releases/latest),
 extract it anywhere you can write to (not Program Files), and run
-`build-doctor.exe` in the `Build Doctor` folder. Everything stays in that
-folder: the app, the command-line `doctor.exe`, and Path of Building in
+`mirrorbound.exe` in the `Mirrorbound` folder. Everything stays in that
+folder: the app, the command-line `mirrorbound-cli.exe`, and Path of Building in
 `data` (installed on first start: about 1,100 files, ~50 MB, every file
 verified). Moving or deleting the folder moves or removes all of it. The
-single `build-doctor.exe` from the release still works too; it keeps its
-data in `%LOCALAPPDATA%\build-doctor`, and the first start from the folder
+single `mirrorbound.exe` from the release still works too; it keeps its
+data in `%LOCALAPPDATA%\mirrorbound`, and the first start from the folder
 moves an install from there into `data`.
 
 It updates itself: when a newer release exists it offers "Update and
 restart", checks each download's SHA-256 against the release and swaps the
-app (and `doctor.exe` next to it) in place. Windows 11 already has the
+app (and `mirrorbound-cli.exe` next to it) in place. Windows 11 already has the
 WebView2 runtime it uses.
 
 **Profit** (first in the sidebar, also on the home screen without a build)
@@ -44,7 +45,7 @@ read; nothing touches the game. Kept in `journal.json` in the data folder.
 The home screen lists your builds. Builds you save in Path of Building
 (`Documents\Path of Building (PoE2)\Builds`, or the save path set in its
 options) appear there on their own, newest first, with no code to copy; each
-opens as last saved. Save it again in PoB and Build Doctor says so, with a
+opens as last saved. Save it again in PoB and Mirrorbound says so, with a
 Reload button; after a reload, "What changed since the last version" lists
 every number that moved, before and after, all PoB's.
 A PoB code or a pobb.in, poe.ninja, maxroll or poe2db link works too, and a
@@ -109,7 +110,7 @@ everything on a level 94 Shaman without a build of your own. For each build:
 - **Passive tree plan**: the best point-neutral swaps, step by step, each
   confirmed by PoB, with the final tree as a PoB code to copy.
 
-To build it yourself: `cargo build --release -p build-doctor`.
+To build it yourself: `cargo build --release -p mirrorbound`.
 
 ## Build
 
@@ -120,50 +121,50 @@ Tools; gcc or clang elsewhere).
 cargo build --release
 ```
 
-The binary is `target/release/doctor` (`doctor.exe` on Windows).
+The binary is `target/release/mirrorbound-cli` (`mirrorbound-cli.exe` on Windows).
 
 ## Use
 
 ```
-doctor engine install                 # download PoB2 0.23.1 and verify every file
-doctor check <code | file | link>     # calculate a build, compare with its saved stats
-doctor check <...> --all              # every stat PoB produced, exactly as PoB wrote it
-doctor coach <build>                  # what to do, in order, and why
-doctor ask <build> "<question>"       # the AI coach (ANTHROPIC_API_KEY; billed to that account)
-doctor unique "<name>"                # a unique's text from PoB's data, ready for doctor item
-doctor market [--league <name>]       # exchange prices now, and what each currency did from this day of past leagues
-doctor market --day 2                 # the same for day 2 of a new league, without reading today's market
-doctor market-study --out <dir> [--names]
-                                      # measure the past leagues again from GGG's exchange history
-doctor diagnose <build>               # what to fix first, each fix measured by PoB
-doctor item <build> <item.txt>        # is this item an upgrade? (- reads it from stdin)
-doctor gear <build> [--slot "Ring 1" --league Standard]
-                                      # what each gear stat is worth, and a trade search link
-doctor realistic <build>              # numbers without the combat conditions the build assumes
-doctor realistic <build> --keep shocked --keep "skill recently"
-                                      # ...keeping only the ones you really sustain
-doctor todo <build> [--keep …]        # passive tree plan: best point-neutral swaps, step by step
-doctor todo <build> --goal survival --export plan.pob
-                                      # ...for survival, final tree saved as a PoB code
-doctor audit <build> [--all]          # redo every what-if from an edited build file and compare
-doctor verify                         # precision gate over fixtures/
-doctor verify --sweep                 # which PoB releases reproduce which fixtures
+mirrorbound-cli engine install                # download PoB2 0.23.1 and verify every file
+mirrorbound-cli check <code | file | link>    # calculate a build, compare with its saved stats
+mirrorbound-cli check <...> --all             # every stat PoB produced, exactly as PoB wrote it
+mirrorbound-cli coach <build>                 # what to do, in order, and why
+mirrorbound-cli ask <build> "<question>"      # the AI coach (ANTHROPIC_API_KEY; billed to that account)
+mirrorbound-cli unique "<name>"               # a unique's text from PoB's data, ready for mirrorbound-cli item
+mirrorbound-cli market [--league <name>]      # exchange prices now, and what each currency did from this day of past leagues
+mirrorbound-cli market --day 2                # the same for day 2 of a new league, without reading today's market
+mirrorbound-cli market-study --out <dir> [--names]
+                                              # measure the past leagues again from GGG's exchange history
+mirrorbound-cli diagnose <build>              # what to fix first, each fix measured by PoB
+mirrorbound-cli item <build> <item.txt>       # is this item an upgrade? (- reads it from stdin)
+mirrorbound-cli gear <build> [--slot "Ring 1" --league Standard]
+                                              # what each gear stat is worth, and a trade search link
+mirrorbound-cli realistic <build>             # numbers without the combat conditions the build assumes
+mirrorbound-cli realistic <build> --keep shocked --keep "skill recently"
+                                              # ...keeping only the ones you really sustain
+mirrorbound-cli todo <build> [--keep …]       # passive tree plan: best point-neutral swaps, step by step
+mirrorbound-cli todo <build> --goal survival --export plan.pob
+                                              # ...for survival, final tree saved as a PoB code
+mirrorbound-cli audit <build> [--all] # redo every what-if from an edited build file and compare
+mirrorbound-cli verify                        # precision gate over fixtures/
+mirrorbound-cli verify --sweep                # which PoB releases reproduce which fixtures
 ```
 
 Links from pobb.in, poe.ninja (`/poe2/pob/`), maxroll (`/poe2/pob/`) and
 poe2db (`/pob/`) are accepted. PoB installs live in the `data` folder next to
-the program when there is one, otherwise in `%LOCALAPPDATA%\build-doctor` on
-Windows (override with `--data-dir` or `DOCTOR_DATA_DIR`).
+the program when there is one, otherwise in `%LOCALAPPDATA%\mirrorbound` on
+Windows (override with `--data-dir` or `MIRRORBOUND_DATA_DIR`).
 
 ## Precision
 
-`doctor verify` loads every fixture build and requires PoB's freshly computed
+`mirrorbound-cli verify` loads every fixture build and requires PoB's freshly computed
 stats to equal the stats the PoB2 app saved in it, string for string. A build
 whose numbers keep changing between recalculations (a PoB bug), or that PoB
 cannot load properly (for example an unknown passive tree), is refused with
 PoB's reason, never reported.
 
-`doctor audit` checks Build Doctor's own numbers. The app works its
+`mirrorbound-cli audit` checks Mirrorbound's own numbers. The app works its
 what-ifs out in memory (a resistance raised, a skill level added, a combat
 condition switched off) and puts the build back each time. The audit redoes
 each one the slow way: it writes the change into a copy of the build file
@@ -177,7 +178,7 @@ explain the ones that do not (its resistance penalty setting, mods PoB
 cannot read, conditions PoB counts as always on, a build older than the
 character).
 
-`doctor check` also shows what every number depends on: the configuration
+`mirrorbound-cli check` also shows what every number depends on: the configuration
 the build assumes (enemy Shocked, Frozen, boss type …) and the item mods PoB
 cannot parse, which no number includes.
 
@@ -185,8 +186,8 @@ cannot parse, which no number includes.
 
 ```
 cargo test                                                     # unit tests
-DOCTOR_POB_DIR=<install> cargo test -p pob -- --include-ignored  # engine: sandbox, determinism
-doctor verify                                                  # precision gate
+MIRRORBOUND_POB_DIR=<install> cargo test -p pob -- --include-ignored  # engine: sandbox, determinism
+mirrorbound-cli verify                                         # precision gate
 ```
 
 CI runs all three on Windows and Linux.

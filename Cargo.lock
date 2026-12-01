@@ -457,31 +457,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "build-doctor"
-version = "0.1.0"
-dependencies = [
- "analysis",
- "arboard",
- "assistant",
- "base64 0.22.1",
- "clipboard-master",
- "dirs",
- "keyring",
- "market",
- "pob",
- "roxmltree",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tauri",
- "tauri-build",
- "tauri-plugin-global-shortcut",
- "tauri-plugin-opener",
- "tauri-plugin-window-state",
- "ureq",
-]
-
-[[package]]
 name = "bumpalo"
 version = "3.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1053,21 +1028,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
-]
-
-[[package]]
-name = "doctor"
-version = "0.1.0"
-dependencies = [
- "analysis",
- "assistant",
- "clap",
- "libc",
- "market",
- "pob",
- "serde",
- "serde_json",
- "toml 0.9.12+spec-1.1.0",
 ]
 
 [[package]]
@@ -2498,6 +2458,46 @@ dependencies = [
  "libc",
  "wasi",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "mirrorbound"
+version = "0.1.0"
+dependencies = [
+ "analysis",
+ "arboard",
+ "assistant",
+ "base64 0.22.1",
+ "clipboard-master",
+ "dirs",
+ "keyring",
+ "market",
+ "pob",
+ "roxmltree",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-global-shortcut",
+ "tauri-plugin-opener",
+ "tauri-plugin-window-state",
+ "ureq",
+]
+
+[[package]]
+name = "mirrorbound-cli"
+version = "0.1.0"
+dependencies = [
+ "analysis",
+ "assistant",
+ "clap",
+ "libc",
+ "market",
+ "pob",
+ "serde",
+ "serde_json",
+ "toml 0.9.12+spec-1.1.0",
 ]
 
 [[package]]

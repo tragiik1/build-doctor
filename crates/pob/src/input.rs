@@ -27,7 +27,7 @@ pub fn read_build(input: &str) -> Result<String> {
     let input = input.trim();
     if let Some(url) = raw_url(input) {
         let agent: ureq::Agent = ureq::Agent::config_builder()
-            .user_agent(concat!("build-doctor/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("mirrorbound/", env!("CARGO_PKG_VERSION")))
             .timeout_global(Some(Duration::from_secs(30)))
             .build()
             .into();

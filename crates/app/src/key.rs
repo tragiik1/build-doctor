@@ -5,9 +5,12 @@
 use serde::Serialize;
 
 #[cfg(windows)]
-const SERVICE: &str = "Build Doctor";
+const SERVICE: &str = "Mirrorbound";
 #[cfg(windows)]
 const USER: &str = "Anthropic API key";
+/// Where keys were saved before the rename: moved to `SERVICE` when read.
+#[cfg(windows)]
+const OLD_SERVICE: &str = "Build Doctor";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -27,13 +30,30 @@ pub fn get() -> Option<(String, Source)> {
 }
 
 #[cfg(windows)]
+fn entry_in(service: &str) -> Result<keyring::Entry, String> {
+    keyring::Entry::new(service, USER).map_err(|e| format!("Windows Credential Manager: {e}"))
+}
+
+#[cfg(windows)]
 fn entry() -> Result<keyring::Entry, String> {
-    keyring::Entry::new(SERVICE, USER).map_err(|e| format!("Windows Credential Manager: {e}"))
+    entry_in(SERVICE)
 }
 
 #[cfg(windows)]
 fn saved() -> Option<String> {
-    entry().ok()?.get_password().ok()
+    if let Ok(key) = entry().ok()?.get_password() {
+        return Some(key);
+    }
+    // A key saved before the rename: moved under the new name.
+    let old = entry_in(OLD_SERVICE).ok()?;
+    let key = old.get_password().ok()?;
+    if entry()
+        .and_then(|e| e.set_password(&key).map_err(|e| e.to_string()))
+        .is_ok()
+    {
+        let _ = old.delete_credential();
+    }
+    Some(key)
 }
 
 #[cfg(not(windows))]
@@ -63,6 +83,10 @@ pub fn save(key: &str) -> Result<(), String> {
 pub fn remove() -> Result<(), String> {
     #[cfg(windows)]
     {
+        // One saved before the rename goes too.
+        if let Ok(old) = entry_in(OLD_SERVICE) {
+            let _ = old.delete_credential();
+        }
         match entry()?.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
             Err(e) => Err(format!("Could not remove the key: {e}")),

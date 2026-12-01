@@ -1,4 +1,4 @@
-//! `doctor`: Path of Exile 2 build doctor.
+//! `mirrorbound-cli`: Mirrorbound: Path of Exile 2 profit and builds, every number from Path of Building.
 
 mod ask;
 mod audit;
@@ -21,12 +21,16 @@ use clap::{Parser, Subcommand};
 use pob::PINNED_VERSION as PINNED_POB;
 
 #[derive(Debug, Parser)]
-#[command(name = "doctor", version, about = "Path of Exile 2 build doctor")]
+#[command(
+    name = "mirrorbound-cli",
+    version,
+    about = "Mirrorbound: Path of Exile 2 profit and builds, every number from Path of Building"
+)]
 struct Cli {
     /// Where PoB installs and caches live. Defaults to the `data` folder
     /// next to the program when there is one, else the platform data
-    /// directory (%LOCALAPPDATA%\build-doctor on Windows).
-    #[arg(long, global = true, env = "DOCTOR_DATA_DIR")]
+    /// directory (%LOCALAPPDATA%\mirrorbound on Windows).
+    #[arg(long, global = true, env = "MIRRORBOUND_DATA_DIR")]
     data_dir: Option<PathBuf>,
 
     /// Print check, diagnose, item, realistic and todo results as JSON instead of text.
@@ -168,7 +172,7 @@ enum Command {
 
     /// A unique item's text from Path of Building's data (roll ranges as
     /// PoB stores them; PoB uses the middle of each range), ready for
-    /// `doctor item`. A partial name lists the matches.
+    /// `mirrorbound-cli item`. A partial name lists the matches.
     Unique {
         /// The item's name, or part of it.
         name: String,
@@ -210,7 +214,7 @@ enum Command {
         /// What to improve.
         #[arg(long, value_enum, default_value = "damage")]
         goal: GoalArg,
-        /// Combat conditions you really sustain (as in `doctor realistic`);
+        /// Combat conditions you really sustain (as in `mirrorbound-cli realistic`);
         /// all others are removed before scoring. Repeatable.
         #[arg(long)]
         keep: Vec<String>,
@@ -301,7 +305,8 @@ enum GoalArg {
 fn installed(data: &pob::DataDir, version: &str) -> AnyResult<pob::Install> {
     data.install(version).map_err(|err| match err {
         pob::Error::NotInstalled(v) => {
-            format!("PoB2 {v} is not installed. Run: doctor engine install --version {v}").into()
+            format!("PoB2 {v} is not installed. Run: mirrorbound-cli engine install --version {v}")
+                .into()
         }
         other => other.into(),
     })
@@ -416,7 +421,7 @@ fn run(cli: Cli) -> AnyResult<ExitCode> {
         Command::Engine(EngineCommand::List) => {
             let installs = data.installs()?;
             if installs.is_empty() {
-                println!("No PoB2 versions installed. Run: doctor engine install");
+                println!("No PoB2 versions installed. Run: mirrorbound-cli engine install");
             }
             for install in installs {
                 let pinned = if install.version().as_str() == PINNED_POB {

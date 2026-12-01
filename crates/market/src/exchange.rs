@@ -73,9 +73,9 @@ impl Exchange {
     pub fn with_base(base: &str) -> Self {
         let agent = ureq::Agent::config_builder()
             .user_agent(concat!(
-                "build-doctor/",
+                "mirrorbound/",
                 env!("CARGO_PKG_VERSION"),
-                " (github.com/tragiik1/build-doctor)"
+                " (github.com/tragiik1/mirrorbound)"
             ))
             .timeout_connect(Some(Duration::from_secs(15)))
             .timeout_global(Some(Duration::from_secs(120)))

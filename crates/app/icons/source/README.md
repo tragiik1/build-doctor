@@ -1,10 +1,10 @@
-# App icon sources
+# App icon source
 
-- `icon.svg`: the icon for 48 px and up: a gem (diamond) with a plus, gold on
-  a dark tile.
-- `icon-small.svg`: the heavier version for 16–32 px, so the taskbar and
-  title bar stay sharp.
+`mirror.png`: the Mirror of Kalandra's in-game art (Grinding Gear Games),
+300 × 300 with a transparent background. Mirrorbound is a private tool; the
+art is GGG's.
 
-The PNGs and `icon.ico` in `icons/` are rendered from these (Chromium, then
-Pillow for the multi-size ICO: 16, 24 and 32 px from the small version; 48,
-64, 128 and 256 px from the full one).
+The PNGs and `icon.ico` in `icons/`, and `ui/mark.png` (the mark beside the
+name), are made from it with Pillow: cropped to the mirror, squared, and
+resized with Lanczos to 16–256 px (the ICO), 32, 128, 256 and 512 px, and
+96 px for the mark.

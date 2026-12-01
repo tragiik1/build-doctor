@@ -1,6 +1,6 @@
 [package]
-name = "doctor"
-description = "Path of Exile 2 build doctor."
+name = "mirrorbound-cli"
+description = "Mirrorbound: Path of Exile 2 profit and builds, every number from Path of Building."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

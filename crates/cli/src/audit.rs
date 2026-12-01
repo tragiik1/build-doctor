@@ -1,5 +1,5 @@
-//! `doctor audit`: redoes every what-if from an edited build file in fresh
-//! engines and shows whether each number matches what Build Doctor shows.
+//! `mirrorbound-cli audit`: redoes every what-if from an edited build file in fresh
+//! engines and shows whether each number matches what Mirrorbound shows.
 
 use std::process::ExitCode;
 

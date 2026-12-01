@@ -82,9 +82,9 @@ pub const ITEM_PAGES: &[&str] = &["Uncut_Skill_Gem", "Uncut_Support_Gem", "Uncut
 pub fn fetch(progress: &dyn Fn(String)) -> Result<BTreeMap<String, String>> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .user_agent(concat!(
-            "build-doctor/",
+            "mirrorbound/",
             env!("CARGO_PKG_VERSION"),
-            " (github.com/tragiik1/build-doctor)"
+            " (github.com/tragiik1/mirrorbound)"
         ))
         .timeout_global(Some(Duration::from_secs(60)))
         .build()

@@ -1,8 +1,8 @@
-//! `doctor verify`: the precision gate.
+//! `mirrorbound-cli verify`: the precision gate.
 //!
 //! Each fixture is a real build saved by the PoB2 desktop app, so its saved
 //! stats are the app's own output. On every PoB version listed in `exact_on`,
-//! the doctor must reproduce every saved stat string-for-string. Anything
+//! Mirrorbound must reproduce every saved stat string-for-string. Anything
 //! less is a bug.
 
 use std::collections::BTreeSet;
@@ -244,7 +244,7 @@ fn run_sweep(installs: &[Install], fixtures: &[Loaded<'_>]) -> AnyResult<ExitCod
     }
     println!("\nCells: `exact`; the number of saved stats that differ; `unstable` when PoB's");
     println!(
-        "output never settles (a PoB bug, see `doctor check`); `error` when PoB fails to load it."
+        "output never settles (a PoB bug, see `mirrorbound-cli check`); `error` when PoB fails to load it."
     );
     Ok(ExitCode::SUCCESS)
 }

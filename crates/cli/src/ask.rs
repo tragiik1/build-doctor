@@ -1,4 +1,4 @@
-//! `doctor ask`: a question to the AI coach about a build, with the
+//! `mirrorbound-cli ask`: a question to the AI coach about a build, with the
 //! player's own Anthropic API key (`ANTHROPIC_API_KEY`), billed to that
 //! account.
 
@@ -21,7 +21,7 @@ pub fn run(
         "Set ANTHROPIC_API_KEY to your Anthropic API key (console.anthropic.com). Questions are billed to that account."
     })?;
     // For tests against a local server.
-    let base = std::env::var("BUILD_DOCTOR_API_URL").ok();
+    let base = std::env::var("MIRRORBOUND_API_URL").ok();
     let client = Client::new(&key, base.as_deref());
 
     let overview = analysis::overview(pool, xml)?;

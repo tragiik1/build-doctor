@@ -1,4 +1,4 @@
-// Build Doctor interface. Every number shown comes from the Rust side, which
+// Mirrorbound interface. Every number shown comes from the Rust side, which
 // gets it from Path of Building; this file only lays it out.
 
 import { esc, fmt, pct, signed, pointChange, tone, sameSet, oneLine, duration, divines } from "./lib/format.js";
@@ -76,7 +76,7 @@ const state = {
 };
 
 // The app's mark: a gem with a plus.
-const MARK = `<svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 21 12 12 21 3 12Z" fill="none" stroke="#c9a35d" stroke-width="2" stroke-linejoin="round"/><path d="M12 9.2v5.6M9.2 12h5.6" fill="none" stroke="#ececee" stroke-width="2" stroke-linecap="round"/></svg>`;
+const MARK = `<img class="mark" src="mark.png" alt="" aria-hidden="true">`;
 
 // The loading indicator.
 const SIGIL = `<span class="spinner" aria-hidden="true"></span>`;
@@ -207,7 +207,7 @@ function renderUpdate() {
 }
 
 function versionLabel() {
-  return state.app ? `Build Doctor ${esc(state.app.version)}` : "";
+  return state.app ? `Mirrorbound ${esc(state.app.version)}` : "";
 }
 
 async function refreshEngine() {
@@ -842,11 +842,11 @@ function renderStart() {
   const setup = `
     <section class="home-hero">
       <h1>Your build, measured</h1>
-      <p>Build Doctor runs Path of Building on your build and tells you what to fix, in order. Every number is calculated, never guessed.</p>
+      <p>Mirrorbound runs Path of Building on your build and tells you what to fix, in order. Every number is calculated, never guessed.</p>
     </section>
     <section class="home-section">
       <h2>One-time setup</h2>
-      <p class="muted">Build Doctor calculates every number with Path of Building ${esc(e?.pinned ?? "")}. It downloads it once (about 50 MB, every file checked) into its own folder; your own Path of Building is left alone.</p>
+      <p class="muted">Mirrorbound calculates every number with Path of Building ${esc(e?.pinned ?? "")}. It downloads it once (about 50 MB, every file checked) into its own folder; your own Path of Building is left alone.</p>
       <div class="home-actions">
         <button class="btn primary" data-action="install" ${busy || !e ? 'aria-disabled="true"' : ""}>Install Path of Building ${esc(e?.pinned ?? "")}</button>
       </div>
@@ -872,7 +872,7 @@ function renderStart() {
   return `
     <div class="home" data-key="home">
       <header class="home-head">
-        <div class="wordmark">${MARK}Build Doctor</div>
+        <div class="wordmark">${MARK}Mirrorbound</div>
         <span class="faint">${state.app ? versionLabel() : ""}${ready ? ` · Path of Building ${esc(e.installed)}` : ""}</span>
       </header>
       <div class="home-body">
@@ -904,7 +904,7 @@ function renderRail() {
   if (!state.overview) {
     return `
     <aside class="rail">
-      <div class="wordmark">${MARK}Build Doctor</div>
+      <div class="wordmark">${MARK}Mirrorbound</div>
       <div class="build-id">
         <div class="meta">No build open</div>
         <div class="build-links"><button class="link" data-action="to-start">Open a build</button></div>
@@ -944,7 +944,7 @@ function renderRail() {
   const navItems = (items, first) => items.map(([id, label, hint, note], i) => `<button class="${state.view === id ? "active" : ""}" data-view="${id}" title="${esc(hint)}${first + i <= 9 ? ` · Ctrl+${first + i}` : ""}"><span>${label}</span><small>${esc(note)}</small></button>`).join("");
   return `
     <aside class="rail">
-      <div class="wordmark">${MARK}Build Doctor</div>
+      <div class="wordmark">${MARK}Mirrorbound</div>
       <div class="build-id">
         ${state.source?.kind === "pob" ? `<div class="file" title="From Path of Building's folder">${esc(state.source.name)}</div>` : ""}
         ${state.source?.kind === "example" ? `<div class="file">Example build</div>` : ""}
@@ -1443,7 +1443,7 @@ function renderOverlay() {
     <div class="section-head"><h2>Setting it up</h2></div>
     <ol class="panel overlay-steps">
       <li><span>1</span><div>Run Path of Exile 2 in <strong>Windowed Fullscreen</strong> (Options, Graphics, Display Mode). Nothing can draw over exclusive fullscreen.</div></li>
-      <li><span>2</span><div>Keep Build Doctor open, with the build you play.</div></li>
+      <li><span>2</span><div>Keep Mirrorbound open, with the build you play.</div></li>
       <li><span>3</span><div>Copy an item in game with <strong>Ctrl+C</strong>. The result also lands on Check an item here.</div></li>
     </ol>
     <p class="note">The overlay never touches the game: it sends no keys, reads no memory and takes no clicks or focus. It reads only item text you copy yourself, with the game's own Ctrl+C.</p>`;
@@ -1842,7 +1842,7 @@ function renderAudit() {
   return `<div class="panel">
     <div class="panel-head"><h2>Check the maths</h2><span class="meta">fixes, skill levels, conditions</span></div>
     <div class="panel-body">
-      <p class="muted compare-intro">Build Doctor works its what-ifs out quickly in memory. This redoes each one the slow way: the change written into a copy of the build file, loaded into a fresh Path of Building, every number compared exactly.</p>
+      <p class="muted compare-intro">Mirrorbound works its what-ifs out quickly in memory. This redoes each one the slow way: the change written into a copy of the build file, loaded into a fresh Path of Building, every number compared exactly.</p>
       ${body}
     </div>
   </div>`;

@@ -1,4 +1,4 @@
-//! `doctor diagnose`: prints [`analysis::diagnose`].
+//! `mirrorbound-cli diagnose`: prints [`analysis::diagnose`].
 
 use std::process::ExitCode;
 

@@ -46,12 +46,12 @@ mod tests {
     use crate::{Engine, Install};
 
     fn engine() -> Option<Engine> {
-        let dir = std::env::var_os("DOCTOR_POB_DIR")?;
+        let dir = std::env::var_os("MIRRORBOUND_POB_DIR")?;
         Some(Engine::start(&Install::open(dir).ok()?).expect("engine starts"))
     }
 
     #[test]
-    #[ignore = "needs a PoB install (DOCTOR_POB_DIR)"]
+    #[ignore = "needs a PoB install (MIRRORBOUND_POB_DIR)"]
     fn finds_uniques_and_gems_in_pob_data() {
         let Some(engine) = engine() else { return };
         let unique = engine.find_unique("adonia's ego").unwrap();

@@ -1,4 +1,4 @@
-//! Proof that Build Doctor's what-if numbers are PoB's.
+//! Proof that Mirrorbound's what-if numbers are PoB's.
 //!
 //! Every what-if (a resistance raised, one more skill level, a condition
 //! switched off) is calculated in the pool by changing the loaded build in
@@ -6,7 +6,7 @@
 //! instead: it writes the change into the build file itself (the line in the
 //! Custom Modifiers box, the config option removed), loads that file into
 //! fresh PoB engines that never ran a what-if, and compares PoB's numbers
-//! with the ones Build Doctor showed. They must be equal, not close.
+//! with the ones Mirrorbound showed. They must be equal, not close.
 
 use pob::{Engine, Install, StatKind, StatSheet, config_xml};
 use serde::Serialize;
@@ -49,7 +49,7 @@ pub struct Check {
 #[serde(rename_all = "camelCase")]
 pub struct Number {
     pub label: String,
-    /// What Build Doctor showed.
+    /// What Mirrorbound showed.
     pub shown: f64,
     /// What PoB calculates from the edited build file; none when PoB has no
     /// such number for it.

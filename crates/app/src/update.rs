@@ -1,11 +1,11 @@
 //! Version information and self-update from the GitHub release "latest".
 //!
-//! CI stamps each Windows build with `BUILD_DOCTOR_VERSION` (`0.1.<build>`)
-//! and `BUILD_DOCTOR_COMMIT`, and publishes the newest `main` build as the
+//! CI stamps each Windows build with `MIRRORBOUND_VERSION` (`0.1.<build>`)
+//! and `MIRRORBOUND_COMMIT`, and publishes the newest `main` build as the
 //! repository's latest release, next to a `version.json` naming its version
 //! and the SHA-256 of each executable. Updating downloads the app (and the
-//! command-line `doctor.exe` when it sits next to the app, as in the
-//! "Build Doctor" folder), checks every hash before changing anything, swaps
+//! command-line `mirrorbound-cli.exe` when it sits next to the app, as in the
+//! "Mirrorbound" folder), checks every hash before changing anything, swaps
 //! them in and restarts.
 
 use std::fs;
@@ -16,14 +16,17 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-const RELEASE: &str = "https://github.com/tragiik1/build-doctor/releases/latest/download/";
-const APP_ASSET: &str = "build-doctor.exe";
-const CLI_ASSET: &str = "doctor.exe";
+const RELEASE: &str = "https://github.com/tragiik1/mirrorbound/releases/latest/download/";
+const APP_ASSET: &str = "mirrorbound.exe";
+const CLI_ASSET: &str = "mirrorbound-cli.exe";
+/// The command-line program's name in folders from before the rename: it
+/// is updated where it is, under that name.
+const OLD_CLI: &str = "doctor.exe";
 
 /// This build's version: `0.1.<build>` for CI builds, `<crate version>-dev`
 /// for local ones.
 pub fn version() -> String {
-    option_env!("BUILD_DOCTOR_VERSION").map_or_else(
+    option_env!("MIRRORBOUND_VERSION").map_or_else(
         || format!("{}-dev", env!("CARGO_PKG_VERSION")),
         str::to_owned,
     )
@@ -31,7 +34,7 @@ pub fn version() -> String {
 
 /// The commit this build was made from, when CI built it.
 pub fn commit() -> Option<&'static str> {
-    option_env!("BUILD_DOCTOR_COMMIT")
+    option_env!("MIRRORBOUND_COMMIT")
 }
 
 /// The build number in a version like `0.1.17`.
@@ -47,14 +50,26 @@ pub struct Release {
     pub commit: String,
     /// The app's SHA-256.
     pub sha256: String,
-    /// `doctor.exe`'s SHA-256 (releases since the folder layout).
+    /// `mirrorbound-cli.exe`'s SHA-256.
     #[serde(default)]
-    pub doctor_sha256: Option<String>,
+    pub cli_sha256: Option<String>,
+    /// The same, under the key releases used before the rename (still
+    /// written for copies from then; read when `cliSha256` is missing).
+    #[serde(default, rename = "doctorSha256")]
+    pub old_cli_sha256: Option<String>,
+}
+
+impl Release {
+    fn cli_sha(&self) -> Option<&str> {
+        self.cli_sha256
+            .as_deref()
+            .or(self.old_cli_sha256.as_deref())
+    }
 }
 
 fn agent(timeout: Duration) -> ureq::Agent {
     ureq::Agent::config_builder()
-        .user_agent(concat!("build-doctor/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("mirrorbound/", env!("CARGO_PKG_VERSION")))
         .timeout_connect(Some(Duration::from_secs(15)))
         .timeout_global(Some(timeout))
         .build()
@@ -89,8 +104,11 @@ pub fn install(release: &Release, progress: &dyn Fn(u64, Option<u64>)) -> Result
     let app =
         std::env::current_exe().map_err(|e| format!("Cannot find the running program: {e}"))?;
     let mut wanted = vec![(app.clone(), APP_ASSET, release.sha256.as_str())];
-    let cli = app.with_file_name(CLI_ASSET);
-    if let (true, Some(sha)) = (cli.is_file(), release.doctor_sha256.as_deref()) {
+    let cli = [CLI_ASSET, OLD_CLI]
+        .iter()
+        .map(|name| app.with_file_name(name))
+        .find(|p| p.is_file());
+    if let (Some(cli), Some(sha)) = (cli, release.cli_sha()) {
         wanted.push((cli, CLI_ASSET, sha));
     }
     let mut ready = Vec::new();
@@ -201,8 +219,8 @@ mod tests {
     #[test]
     fn names_side_files() {
         assert_eq!(
-            with_suffix(Path::new("C:/x/build-doctor.exe"), "old"),
-            Path::new("C:/x/build-doctor.exe.old")
+            with_suffix(Path::new("C:/x/mirrorbound.exe"), "old"),
+            Path::new("C:/x/mirrorbound.exe.old")
         );
     }
 
@@ -210,19 +228,24 @@ mod tests {
     fn reads_old_and_new_version_files() {
         let old: Release =
             serde_json::from_str(r#"{"version":"0.1.30","commit":"abc","sha256":"00"}"#).unwrap();
-        assert_eq!(old.doctor_sha256, None);
-        let new: Release = serde_json::from_str(
+        assert_eq!(old.cli_sha(), None);
+        let before_rename: Release = serde_json::from_str(
             r#"{"version":"0.1.40","commit":"abc","sha256":"00","doctorSha256":"11"}"#,
         )
         .unwrap();
-        assert_eq!(new.doctor_sha256.as_deref(), Some("11"));
+        assert_eq!(before_rename.cli_sha(), Some("11"));
+        let now: Release = serde_json::from_str(
+            r#"{"version":"0.1.60","commit":"abc","sha256":"00","cliSha256":"22","doctorSha256":"22"}"#,
+        )
+        .unwrap();
+        assert_eq!(now.cli_sha(), Some("22"));
     }
 
     #[test]
     fn swaps_and_restores() {
         let dir = std::env::temp_dir().join(format!("bd-swap-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
-        let exe = dir.join("doctor.exe");
+        let exe = dir.join("mirrorbound-cli.exe");
         fs::write(&exe, "old").unwrap();
         fs::write(with_suffix(&exe, "new"), "new").unwrap();
         swap(&exe).unwrap();

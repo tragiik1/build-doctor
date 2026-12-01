@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Build Doctor",
+  "productName": "Mirrorbound",
   "version": "0.1.0",
-  "identifier": "app.builddoctor.desktop",
+  "identifier": "app.mirrorbound.desktop",
   "build": {
     "frontendDist": "ui"
   },
@@ -11,7 +11,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Build Doctor",
+        "title": "Mirrorbound",
         "width": 1360,
         "height": 880,
         "minWidth": 1080,

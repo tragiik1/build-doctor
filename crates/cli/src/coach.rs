@@ -1,4 +1,4 @@
-//! `doctor coach`: prints [`analysis::brief`].
+//! `mirrorbound-cli coach`: prints [`analysis::brief`].
 
 use std::process::ExitCode;
 

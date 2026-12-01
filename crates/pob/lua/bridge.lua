@@ -1,4 +1,4 @@
--- Build Doctor bridge.
+-- Mirrorbound bridge.
 --
 -- Starts Path of Building PoE2 through PoB's own HeadlessWrapper.lua (which
 -- PoB's developers keep in step with each release) inside a sandbox, then
@@ -30,7 +30,7 @@ local rawOpen, rawLines, rawLoadfile = io.open, io.lines, loadfile
 io.open = function(path, mode)
 	mode = mode or "r"
 	if not mode:match("^r") or mode:find("+", 1, true) then
-		return nil, "build-doctor: writing files is disabled"
+		return nil, "mirrorbound: writing files is disabled"
 	end
 	return rawOpen(resolve(path), mode)
 end
@@ -38,7 +38,7 @@ io.lines = function(path, ...)
 	return rawLines(resolve(path), ...)
 end
 io.read = function() return nil end
-io.popen = function() return nil, "build-doctor: running programs is disabled" end
+io.popen = function() return nil, "mirrorbound: running programs is disabled" end
 loadfile = function(path, ...)
 	return rawLoadfile(resolve(path), ...)
 end
@@ -46,16 +46,16 @@ dofile = function(path)
 	return assert(loadfile(path))()
 end
 os.execute = function() return nil end
-os.remove = function() return nil, "build-doctor: deleting files is disabled" end
-os.rename = function() return nil, "build-doctor: renaming files is disabled" end
-os.exit = function() error("build-doctor: PoB tried to exit", 2) end
+os.remove = function() return nil, "mirrorbound: deleting files is disabled" end
+os.rename = function() return nil, "mirrorbound: renaming files is disabled" end
+os.exit = function() error("mirrorbound: PoB tried to exit", 2) end
 local rawInput, rawOutput = io.input, io.output
 io.input = function(file)
-	if file ~= nil then error("build-doctor: io.input redirection is disabled", 2) end
+	if file ~= nil then error("mirrorbound: io.input redirection is disabled", 2) end
 	return rawInput()
 end
 io.output = function(file)
-	if file ~= nil then error("build-doctor: io.output redirection is disabled", 2) end
+	if file ~= nil then error("mirrorbound: io.output redirection is disabled", 2) end
 	return rawOutput()
 end
 package.loadlib = nil
@@ -144,7 +144,7 @@ function bd_settle()
 	for pass = 1, MAX_PASSES do
 		build.buildFlag = true
 		frame()
-		local saved = build:SaveDB("build-doctor")
+		local saved = build:SaveDB("mirrorbound")
 		if not saved then
 			error(takePrompt() or "PoB could not serialise the build", 0)
 		end
@@ -224,7 +224,7 @@ local function ensureOriginal()
 	-- else gets the full settle and the comparison below.
 	build.buildFlag = true
 	frame()
-	local restored = build:SaveDB("build-doctor")
+	local restored = build:SaveDB("mirrorbound")
 	if restored ~= loadedXml and canonical(restored or "") ~= canonical(loadedXml or "") then
 		restored = bd_settle()
 	end
@@ -257,7 +257,7 @@ end
 
 function bd_load(xml)
 	popups = { }
-	loadBuildFromXML(xml, "build-doctor")
+	loadBuildFromXML(xml, "mirrorbound")
 	local prompt = takePrompt()
 	if prompt then
 		error(prompt, 0)

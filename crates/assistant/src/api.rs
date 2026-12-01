@@ -114,7 +114,7 @@ impl Client {
     /// server).
     pub fn new(key: &str, base: Option<&str>) -> Self {
         let agent = ureq::Agent::config_builder()
-            .user_agent(concat!("build-doctor/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("mirrorbound/", env!("CARGO_PKG_VERSION")))
             .http_status_as_error(false)
             .timeout_connect(Some(Duration::from_secs(15)))
             .timeout_recv_response(Some(Duration::from_secs(180)))

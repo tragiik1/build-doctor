@@ -713,7 +713,7 @@ fn log_file(chosen: Option<&str>) -> Option<PathBuf> {
     if let Some(p) = chosen {
         return Some(PathBuf::from(p)).filter(|p| p.is_file());
     }
-    if let Ok(p) = std::env::var("BUILD_DOCTOR_CLIENT_LOG") {
+    if let Ok(p) = std::env::var("MIRRORBOUND_CLIENT_LOG") {
         return Some(PathBuf::from(p)).filter(|p| p.is_file());
     }
     candidates().into_iter().find(|p| p.is_file())

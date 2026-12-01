@@ -1,6 +1,6 @@
 [package]
-name = "build-doctor"
-description = "Build Doctor desktop app."
+name = "mirrorbound"
+description = "Mirrorbound desktop app."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

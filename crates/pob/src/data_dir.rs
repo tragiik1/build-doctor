@@ -1,7 +1,7 @@
-//! Where the doctor keeps PoB installs: a `data` folder next to the program
-//! when there is one (the portable "Build Doctor" folder from the release
-//! zip), otherwise `%LOCALAPPDATA%\build-doctor` on Windows,
-//! `$XDG_DATA_HOME/build-doctor` or `~/.local/share/build-doctor` elsewhere.
+//! Where Mirrorbound keeps PoB installs: a `data` folder next to the program
+//! when there is one (the portable "Mirrorbound" folder from the release
+//! zip), otherwise `%LOCALAPPDATA%\mirrorbound` on Windows,
+//! `$XDG_DATA_HOME/mirrorbound` or `~/.local/share/mirrorbound` elsewhere.
 
 use std::env;
 use std::fs;
@@ -113,18 +113,52 @@ fn portable_root() -> Option<PathBuf> {
 }
 
 fn platform_root() -> Option<PathBuf> {
-    if cfg!(windows) {
-        env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("build-doctor"))
+    let base = if cfg!(windows) {
+        env::var_os("LOCALAPPDATA").map(PathBuf::from)
     } else if let Some(xdg) = env::var_os("XDG_DATA_HOME") {
-        Some(PathBuf::from(xdg).join("build-doctor"))
+        Some(PathBuf::from(xdg))
     } else {
-        env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share/build-doctor"))
+        env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share"))
+    }?;
+    Some(renamed(&base))
+}
+
+/// The data folder's name since the rename.
+const NAME: &str = "mirrorbound";
+/// Its name before: a folder with that name is moved to the new one, once.
+const OLD_NAME: &str = "build-doctor";
+
+/// `base/mirrorbound`, after moving a folder from before the rename to it
+/// when only the old one exists. If the move fails, the old one is used.
+fn renamed(base: &Path) -> PathBuf {
+    let new = base.join(NAME);
+    let old = base.join(OLD_NAME);
+    if !new.exists() && old.is_dir() && fs::rename(&old, &new).is_err() {
+        return old;
     }
+    new
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn moves_the_folder_from_before_the_rename_once() {
+        let base = env::temp_dir().join(format!("mb-rename-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(base.join(OLD_NAME).join("pob")).unwrap();
+        fs::write(base.join(OLD_NAME).join("journal.json"), "{}").unwrap();
+        let dir = renamed(&base);
+        assert_eq!(dir, base.join(NAME));
+        assert!(dir.join("journal.json").is_file() && dir.join("pob").is_dir());
+        assert!(!base.join(OLD_NAME).exists());
+        // Once moved, an old folder made later is left alone.
+        fs::create_dir_all(base.join(OLD_NAME)).unwrap();
+        assert_eq!(renamed(&base), base.join(NAME));
+        assert!(base.join(OLD_NAME).exists());
+        fs::remove_dir_all(&base).unwrap();
+    }
 
     #[test]
     fn adopts_installs_once_and_never_overwrites() {

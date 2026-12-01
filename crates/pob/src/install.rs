@@ -129,7 +129,7 @@ impl Install {
         remove_stale_archives(parent);
         let base = format!("https://raw.githubusercontent.com/{REPOSITORY}/{tag}/");
         let agent: ureq::Agent = ureq::Agent::config_builder()
-            .user_agent(concat!("build-doctor/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("mirrorbound/", env!("CARGO_PKG_VERSION")))
             .timeout_connect(Some(Duration::from_secs(20)))
             .timeout_global(Some(Duration::from_secs(180)))
             .http_status_as_error(false)

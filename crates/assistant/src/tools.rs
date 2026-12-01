@@ -238,7 +238,7 @@ pub fn run(bench: Bench<'_>, cache: &mut SlotCache, name: &str, input: &Value) -
     if !bench.player_build && BUILD_TOOLS.contains(&name) {
         return Outcome::error(
             "No build is open, so there is nothing to calculate. Answer without the player's \
-             numbers, or tell them to open their build in Build Doctor for an answer about it."
+             numbers, or tell them to open their build in Mirrorbound for an answer about it."
                 .to_owned(),
         );
     }

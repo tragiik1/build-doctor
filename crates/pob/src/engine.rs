@@ -484,15 +484,15 @@ fn dir_for_lua(dir: &Path) -> Result<String> {
     Ok(text)
 }
 
-/// These need a PoB2 install: set `DOCTOR_POB_DIR` to one (a directory with
+/// These need a PoB2 install: set `MIRRORBOUND_POB_DIR` to one (a directory with
 /// `manifest.xml`, `src/` and `runtime/lua/`) and run with `--include-ignored`.
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn engine() -> Engine {
-        let dir =
-            std::env::var("DOCTOR_POB_DIR").expect("DOCTOR_POB_DIR must point at a PoB2 install");
+        let dir = std::env::var("MIRRORBOUND_POB_DIR")
+            .expect("MIRRORBOUND_POB_DIR must point at a PoB2 install");
         Engine::start(&Install::open(dir).unwrap()).unwrap()
     }
 
@@ -510,17 +510,17 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "needs a PoB2 install in DOCTOR_POB_DIR"]
+    #[ignore = "needs a PoB2 install in MIRRORBOUND_POB_DIR"]
     fn sandbox_blocks_side_effects() {
         let engine = engine();
         let probe = r#"
-            local f = io.open("doctor-sandbox-probe.txt", "w")
-            local g = io.open("doctor-sandbox-probe.txt", "a+")
+            local f = io.open("mirrorbound-sandbox-probe.txt", "w")
+            local g = io.open("mirrorbound-sandbox-probe.txt", "a+")
             local exec = os.execute("echo hi")
             local pipe = io.popen("echo hi")
             local env = os.getenv("PATH")
             local removed = os.remove("Launch.lua")
-            local redirected = pcall(io.output, "doctor-sandbox-probe.txt")
+            local redirected = pcall(io.output, "mirrorbound-sandbox-probe.txt")
             return f == nil and g == nil and exec == nil and pipe == nil and env == nil
                 and removed == nil and not redirected and package.loadlib == nil
         "#;
@@ -529,13 +529,13 @@ mod tests {
             !engine
                 .install
                 .src_dir()
-                .join("doctor-sandbox-probe.txt")
+                .join("mirrorbound-sandbox-probe.txt")
                 .exists()
         );
     }
 
     #[test]
-    #[ignore = "needs a PoB2 install in DOCTOR_POB_DIR"]
+    #[ignore = "needs a PoB2 install in MIRRORBOUND_POB_DIR"]
     fn sandbox_still_reads_pob_files() {
         let engine = engine();
         let readable = engine
@@ -551,7 +551,7 @@ mod tests {
     /// have to produce identical stats for real builds. (The saved XML may
     /// list attributes in a different order, so it is not compared raw.)
     #[test]
-    #[ignore = "needs a PoB2 install in DOCTOR_POB_DIR"]
+    #[ignore = "needs a PoB2 install in MIRRORBOUND_POB_DIR"]
     fn fresh_engines_agree_exactly() {
         for name in ["maxroll_gd79010q.xml", "7occvtBuTEOp.xml"] {
             let xml = fixture(name);
@@ -572,7 +572,7 @@ mod tests {
     /// A build from a passive tree PoB does not know (what a 1.0 build is to
     /// a 0.5-era PoB) must fail with PoB's reason, not produce numbers.
     #[test]
-    #[ignore = "needs a PoB2 install in DOCTOR_POB_DIR"]
+    #[ignore = "needs a PoB2 install in MIRRORBOUND_POB_DIR"]
     fn rejects_unknown_tree_version() {
         let xml =
             fixture("maxroll_gd79010q.xml").replace("treeVersion=\"0_5\"", "treeVersion=\"9_9\"");
@@ -584,7 +584,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "needs a PoB2 install in DOCTOR_POB_DIR"]
+    #[ignore = "needs a PoB2 install in MIRRORBOUND_POB_DIR"]
     fn reports_config_assumptions() {
         let engine = engine();
         engine.load(&fixture("maxroll_gd79010q.xml")).unwrap();
@@ -600,7 +600,7 @@ mod tests {
     /// Unsetting a condition must change what it should, and leave the
     /// loaded build exactly as it was for every later calculation.
     #[test]
-    #[ignore = "needs a PoB2 install in DOCTOR_POB_DIR"]
+    #[ignore = "needs a PoB2 install in MIRRORBOUND_POB_DIR"]
     fn config_what_if_changes_numbers_and_restores_state() {
         let engine = engine();
         let original = engine.load(&fixture("maxroll_gd79010q.xml")).unwrap();
@@ -633,7 +633,7 @@ mod tests {
     /// running them in sequence, in input order, and every worker proves it
     /// loaded the same build.
     #[test]
-    #[ignore = "needs a PoB2 install in DOCTOR_POB_DIR"]
+    #[ignore = "needs a PoB2 install in MIRRORBOUND_POB_DIR"]
     fn pool_what_ifs_match_sequential() {
         let xml = fixture("maxroll_gd79010q.xml");
         let engine = engine();
@@ -670,7 +670,7 @@ mod tests {
     /// An exact tree trial reports what changed and leaves the build as it
     /// was (checked by ensure_original's canonical comparison).
     #[test]
-    #[ignore = "needs a PoB2 install in DOCTOR_POB_DIR"]
+    #[ignore = "needs a PoB2 install in MIRRORBOUND_POB_DIR"]
     fn tree_trial_changes_the_tree_and_restores_it() {
         let engine = engine();
         let base = engine.load(&fixture("maxroll_gd79010q.xml")).unwrap();
@@ -698,7 +698,7 @@ mod tests {
     /// probe agrees with the settled run, and the build is restored
     /// afterwards. A line PoB cannot read is refused, never ignored.
     #[test]
-    #[ignore = "needs a PoB2 install in DOCTOR_POB_DIR"]
+    #[ignore = "needs a PoB2 install in MIRRORBOUND_POB_DIR"]
     fn custom_mod_what_if_changes_and_restores() {
         let engine = engine();
         let base = engine.load(&fixture("maxroll_gd79010q.xml")).unwrap();
@@ -727,7 +727,7 @@ mod tests {
     /// PoB writes config inputs in hash-table order, which a what-if can
     /// change; the restore check ignores that order but not the values.
     #[test]
-    #[ignore = "needs a PoB2 install in DOCTOR_POB_DIR"]
+    #[ignore = "needs a PoB2 install in MIRRORBOUND_POB_DIR"]
     fn restore_check_ignores_config_order_only() {
         let engine = engine();
         let canonical = |xml: &str| -> String {
@@ -764,7 +764,7 @@ mod tests {
     /// An item as the game copies it: PoB reads it, finds the slots it fits,
     /// equips it with a real effect, and the build is restored afterwards.
     #[test]
-    #[ignore = "needs a PoB2 install in DOCTOR_POB_DIR"]
+    #[ignore = "needs a PoB2 install in MIRRORBOUND_POB_DIR"]
     fn item_what_if_equips_and_restores() {
         let engine = engine();
         let base = engine.load(&fixture("maxroll_gd79010q.xml")).unwrap();
@@ -808,7 +808,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "needs a PoB2 install in DOCTOR_POB_DIR"]
+    #[ignore = "needs a PoB2 install in MIRRORBOUND_POB_DIR"]
     fn lists_mods_pob_cannot_parse() {
         let engine = engine();
         engine.load(&fixture("maxroll_gd79010q.xml")).unwrap();
@@ -827,7 +827,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "needs a PoB2 install in DOCTOR_POB_DIR"]
+    #[ignore = "needs a PoB2 install in MIRRORBOUND_POB_DIR"]
     fn rejects_xml_pob_cannot_parse() {
         let err = engine().load("<NotPoB/>").unwrap_err();
         assert!(matches!(err, Error::Pob(_)), "got {err:?}");

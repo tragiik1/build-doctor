@@ -109,7 +109,7 @@ function buildCard() {
   const b = state.build;
   if (!b) {
     return `<div class="card" data-key="build-none"><div class="build-head"><div class="title">No build open</div><span class="key">Ctrl Shift D</span></div>
-      <div class="note">Open a build in Build Doctor to see it here.</div></div>`;
+      <div class="note">Open a build in Mirrorbound to see it here.</div></div>`;
   }
   const o = b.overview;
   const id = o.build;

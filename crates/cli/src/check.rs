@@ -1,4 +1,4 @@
-//! `doctor check`: calculate one build and compare with its saved numbers.
+//! `mirrorbound-cli check`: calculate one build and compare with its saved numbers.
 
 use std::process::ExitCode;
 
@@ -95,7 +95,7 @@ pub fn run(pool: &Pool, xml: &str, all: bool) -> AnyResult<ExitCode> {
     }
     println!(
         "{} of {} saved stats differ. The build was probably saved by a different PoB version; \
-         `doctor verify --sweep` finds which one.",
+         `mirrorbound-cli verify --sweep` finds which one.",
         r.differences.len(),
         r.saved
     );

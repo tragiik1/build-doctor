@@ -1,5 +1,5 @@
-//! `doctor market`: what currency trades for now, and what it did from this
-//! day of past leagues on. `doctor market-study`: measures the past leagues
+//! `mirrorbound-cli market`: what currency trades for now, and what it did from this
+//! day of past leagues on. `mirrorbound-cli market-study`: measures the past leagues
 //! again from GGG's exchange history.
 
 use std::path::Path;

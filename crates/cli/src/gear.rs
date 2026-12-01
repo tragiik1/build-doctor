@@ -1,4 +1,4 @@
-//! `doctor gear`: prints [`analysis::gear`] and [`analysis::slot_values`].
+//! `mirrorbound-cli gear`: prints [`analysis::gear`] and [`analysis::slot_values`].
 
 use std::process::ExitCode;
 

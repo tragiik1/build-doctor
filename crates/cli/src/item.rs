@@ -1,4 +1,4 @@
-//! `doctor item`: prints [`analysis::item_check`].
+//! `mirrorbound-cli item`: prints [`analysis::item_check`].
 
 use std::process::ExitCode;
 

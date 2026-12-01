@@ -1,4 +1,4 @@
-//! Build Doctor desktop app: a window over the `analysis` crate.
+//! Mirrorbound desktop app: a window over the `analysis` crate.
 //!
 //! The interface (`ui/`) only presents what these commands return; every
 //! number comes from Path of Building through `analysis`. Engines are
@@ -702,7 +702,7 @@ async fn ask(
     let stop = Arc::clone(&state.stop_answer);
     stop.store(false, Ordering::SeqCst);
     // For tests against a local server.
-    let base = std::env::var("BUILD_DOCTOR_API_URL").ok();
+    let base = std::env::var("MIRRORBOUND_API_URL").ok();
     blocking(move || {
         let mut slot = conversation.lock().map_err(|e| e.to_string())?;
         let bench = Bench {
@@ -852,16 +852,34 @@ async fn blocking<T: Send + 'static>(
         .map_err(|e| e.to_string())?
 }
 
+/// The app's folders (WebView data, window position) are named after its
+/// identifier; those from before the rename are moved to the new name once,
+/// so settings carry over. Before any window opens.
+fn move_folders_from_before_the_rename() {
+    const OLD: &str = "app.builddoctor.desktop";
+    const NEW: &str = "app.mirrorbound.desktop";
+    for base in [dirs::data_local_dir(), dirs::data_dir(), dirs::config_dir()]
+        .into_iter()
+        .flatten()
+    {
+        let (old, new) = (base.join(OLD), base.join(NEW));
+        if old.is_dir() && !new.exists() {
+            let _ = std::fs::rename(old, new);
+        }
+    }
+}
+
 fn main() {
+    move_folders_from_before_the_rename();
     update::clean_up();
     let data = match DataDir::new(None) {
         Ok(data) => data,
         Err(err) => {
-            eprintln!("Build Doctor cannot find a data folder: {err}");
+            eprintln!("Mirrorbound cannot find a data folder: {err}");
             std::process::exit(1);
         }
     };
-    // Run from the "Build Doctor" folder for the first time: bring Path of
+    // Run from the "Mirrorbound" folder for the first time: bring Path of
     // Building over from where the single-file app kept it.
     if data.is_portable() {
         data.adopt_platform_installs();
@@ -984,7 +1002,7 @@ fn main() {
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|err| {
-            eprintln!("Build Doctor could not start: {err}");
+            eprintln!("Mirrorbound could not start: {err}");
             std::process::exit(1);
         });
 }

@@ -1,4 +1,4 @@
-//! `doctor realistic`: prints [`analysis::realistic`].
+//! `mirrorbound-cli realistic`: prints [`analysis::realistic`].
 
 use std::process::ExitCode;
 
@@ -113,7 +113,7 @@ pub fn run(pool: &Pool, xml: &str, kept: &[String]) -> AnyResult<ExitCode> {
     }
     if r.kept.is_none() {
         println!(
-            "Keep the conditions you really sustain, for example: doctor realistic <build> --keep shocked --keep cursed"
+            "Keep the conditions you really sustain, for example: mirrorbound-cli realistic <build> --keep shocked --keep cursed"
         );
     }
     Ok(ExitCode::SUCCESS)

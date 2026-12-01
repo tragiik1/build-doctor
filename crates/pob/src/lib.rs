@@ -24,8 +24,8 @@ mod pool;
 mod stats;
 mod tree;
 
-/// The PoB2 release the doctor calculates with: the current PoB2 app release.
-/// Bump it, then run `doctor verify`, when PoB2 ships an update.
+/// The PoB2 release Mirrorbound calculates with: the current PoB2 app release.
+/// Bump it, then run `mirrorbound-cli verify`, when PoB2 ships an update.
 pub const PINNED_VERSION: &str = "0.23.1";
 
 pub use data_dir::{DataDir, version_key};
