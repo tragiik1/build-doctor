@@ -1,7 +1,7 @@
 // Mirrorbound interface. Every number shown comes from the Rust side, which
 // gets it from Path of Building; this file only lays it out.
 
-import { esc, fmt, pct, signed, pointChange, tone, sameSet, oneLine, duration, divines } from "./lib/format.js";
+import { esc, fmt, pct, signed, pointChange, tone, sameSet, oneLine, duration, divines, parseAmount } from "./lib/format.js";
 import { morphChildren } from "./lib/morph.js";
 import { markdown } from "./lib/markdown.js";
 import { compareWithGame } from "./lib/compare.js";
@@ -551,7 +551,7 @@ async function measureSlot(slot) {
 
 function tradeOptions() {
   const t = state.trade;
-  const max = parseFloat(String(t.maxPrice).replace(",", "."));
+  const max = parseAmount(t.maxPrice);
   return {
     league: t.league.trim() || defaultLeague(),
     goal: t.goal,
@@ -671,8 +671,12 @@ function resetBuild() {
 
 // An item copied in game: its check, from the overlay's run, fills Check an
 // item here as well.
+let latestCopy = 0;
 listen("overlay-item", (event) => {
   const it = event.payload;
+  // A slower check of an earlier copy never replaces the latest one.
+  if (it.copy < latestCopy) return;
+  latestCopy = it.copy;
   if (it.status === "checking") state.itemText = it.text.replace(/\r\n/g, "\n").trim();
   if (it.status === "done") {
     state.itemCheck = it.check;
@@ -1251,9 +1255,9 @@ function wealthTyped(div, ex) {
   const d = String(div ?? "").trim();
   const e = String(ex ?? "").trim();
   if (!d && !e) return null;
-  const dv = d ? Number(d.replace(/,/g, "")) : 0;
-  const ev = e ? Number(e.replace(/,/g, "")) : 0;
-  if (!Number.isFinite(dv) || !Number.isFinite(ev) || dv < 0 || ev < 0) return NaN;
+  const dv = d ? parseAmount(d) : 0;
+  const ev = e ? parseAmount(e) : 0;
+  if (dv == null || ev == null || dv < 0 || ev < 0) return NaN;
   if (ev > 0) {
     const rate = exaltsPerDivine();
     if (!rate) return NaN;
@@ -1300,7 +1304,7 @@ async function profitEnd() {
 
 async function profitDecide() {
   const p = state.profit;
-  const num = (v) => Number(String(v).replace(/,/g, "").trim() || NaN);
+  const num = (v) => parseAmount(v) ?? NaN;
   const spent = num(p.spent);
   const got = num(p.got);
   if (!Number.isFinite(spent) || !Number.isFinite(got)) {

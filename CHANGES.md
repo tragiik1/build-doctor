@@ -3,6 +3,51 @@
 Running log so any session can pick up where the last stopped.
 Newest first.
 
+## 2026-12-01: Health check
+
+**Asked:** optimise without breaking anything, make sure there are no
+bugs, make the code good.
+
+How: every check the project has, clippy's pedantic and nursery sets as a
+pointer to suspicious code (241 hints: casts, held locks, file extensions,
+string templates, clones), a read of the newest code, an escaping scan of
+every value the interface inserts, dead-code scans of the interface's
+functions and styles, and the end-to-end paths on screen.
+
+**Bugs found and fixed:**
+
+1. **Typed amounts read differently on different pages.** Four parsers:
+   the profit journal stripped commas (a decimal comma, "1,5" divines, read
+   as 15), the trade search's max price turned commas into points ("1,250"
+   read as 1.25). Now one tested `parseAmount`: a comma before exactly
+   three digits groups thousands, any other is the decimal point, and with
+   both marks the last one is.
+2. **Game-log lines lost for a session started before the log existed.**
+   With no starting place kept, every read began again at the end of the
+   file and nothing was ever recorded. Now the first read keeps its place.
+3. **A save could be undone.** The game-log reader saved its copy after
+   letting go of the journal's lock; a session ended in between could be
+   written back as still running. It now saves while holding the lock.
+4. **The same item copied again was ignored.** Repeats were dropped to
+   filter tools that rewrite the clipboard, so re-checking an item after a
+   build change showed nothing. Now only a repeat within a second is
+   ignored.
+5. **A slow check could replace the latest verdict.** Copies are checked in
+   parallel; an earlier copy finishing last showed its verdict for the item
+   copied after it. Each event now carries which copy it is about, and the
+   overlay and Check an item keep only the latest. Checked on screen: two
+   copies a second apart end on the second item.
+
+**Checked and sound:** every `unwrap`/`expect` outside tests is an
+invariant (one result per job, bundled data); every lock is held briefly
+and every slow command runs off the window's thread; all outside text is
+escaped; no unused functions or styles; the flagged casts are bounded.
+One redundant copy of the item text removed.
+
+**Proof nothing broke:** unit tests, all 37 engine tests, the precision
+gate, both CI lint configurations, 15 interface tests, and the accuracy
+audit across every build.
+
 ## 2026-12-01: Tray, shortcuts, one copy, Settings, a clean switch
 
 **Asked:** it works; add Start menu and the like to setup, put it in the

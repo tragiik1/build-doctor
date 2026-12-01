@@ -81,7 +81,17 @@ pub fn register_hotkeys(app: AppHandle) {
     });
 }
 
-/// What the overlay is told about a copied item.
+/// What the overlay is told about a copied item, with which copy it is
+/// about: checks run in parallel, so a slow check of an earlier copy must
+/// not replace the verdict on the latest one.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemMessage {
+    pub copy: u64,
+    #[serde(flatten)]
+    pub event: ItemEvent,
+}
+
 #[derive(Clone, Serialize)]
 #[serde(tag = "status", rename_all = "camelCase")]
 pub enum ItemEvent {
@@ -132,8 +142,10 @@ pub fn on_copied(app: &AppHandle, text: String) {
         return;
     }
     let (name, rarity) = name_of(&text);
+    static COPIES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let copy = COPIES.fetch_add(1, Ordering::SeqCst) + 1;
     let send = |event: ItemEvent| {
-        let _ = app.emit("overlay-item", event);
+        let _ = app.emit("overlay-item", ItemMessage { copy, event });
     };
     let (Ok(pool), Ok(xml)) = (crate::pool(&state), crate::build(&state)) else {
         send(ItemEvent::Failed {
@@ -214,17 +226,21 @@ pub fn copy_search(app: &AppHandle) {
 pub fn watch_clipboard(app: AppHandle) {
     struct Handler {
         app: AppHandle,
-        last: String,
+        /// The last item text and when it came: the same text again within
+        /// a moment is a tool rewriting the clipboard, not a new copy (the
+        /// same item copied again later is checked again).
+        last: Option<(String, std::time::Instant)>,
     }
     impl clipboard_master::ClipboardHandler for Handler {
         fn on_clipboard_change(&mut self) -> clipboard_master::CallbackResult {
             let text = arboard::Clipboard::new()
                 .and_then(|mut c| c.get_text())
                 .unwrap_or_default();
-            // The same text again (some tools rewrite the clipboard) is not a
-            // new copy.
-            if text != self.last && is_item(&text) {
-                self.last.clone_from(&text);
+            let repeat = self.last.as_ref().is_some_and(|(last, at)| {
+                *last == text && at.elapsed() < std::time::Duration::from_secs(1)
+            });
+            if !repeat && is_item(&text) {
+                self.last = Some((text.clone(), std::time::Instant::now()));
                 let app = self.app.clone();
                 std::thread::spawn(move || on_copied(&app, text));
             }
@@ -235,19 +251,16 @@ pub fn watch_clipboard(app: AppHandle) {
             clipboard_master::CallbackResult::Next
         }
     }
-    std::thread::spawn(move || {
-        match clipboard_master::Master::new(Handler {
-            app,
-            last: String::new(),
-        }) {
+    std::thread::spawn(
+        move || match clipboard_master::Master::new(Handler { app, last: None }) {
             Ok(mut master) => {
                 if let Err(err) = master.run() {
                     eprintln!("The overlay stopped watching the clipboard: {err}");
                 }
             }
             Err(err) => eprintln!("The overlay cannot watch the clipboard: {err}"),
-        }
-    });
+        },
+    );
 }
 
 #[cfg(test)]
@@ -267,5 +280,21 @@ mod tests {
         );
         let magic = "Item Class: Rings\nRarity: Magic\nSapphire Ring of the Seal\n--------\n";
         assert_eq!(name_of(magic).0, "Sapphire Ring of the Seal");
+    }
+
+    #[test]
+    fn tells_which_copy_an_event_is_about() {
+        let message = ItemMessage {
+            copy: 3,
+            event: ItemEvent::Failed {
+                name: "Ghoul Hold".into(),
+                rarity: "Rare".into(),
+                error: "no build".into(),
+            },
+        };
+        let json = serde_json::to_value(message).unwrap();
+        assert_eq!(json["copy"], 3);
+        assert_eq!(json["status"], "failed");
+        assert_eq!(json["name"], "Ghoul Hold");
     }
 }

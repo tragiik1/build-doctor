@@ -3,6 +3,8 @@
 // reason given is a fact about the build (its settings, the mods PoB cannot
 // read); nothing is guessed about the character.
 
+import { parseAmount } from "./format.js";
+
 /// What the character panel shows, by PoB stat.
 export const GAME_STATS = [
   ["Life", "Life"],
@@ -25,11 +27,7 @@ function pobValue(overview, stat) {
 }
 
 /// A typed number: "4,512", " 75 ", "75%" → 4512, 75, 75; anything else null.
-export function parseEntered(text) {
-  const t = String(text ?? "").replace(/[,\s%]/g, "");
-  if (!/^-?\d+(\.\d+)?$/.test(t)) return null;
-  return Number(t);
-}
+export const parseEntered = parseAmount;
 
 /// The rows the build has, each with the player's number when typed, and
 /// the reasons that fit the differences found.

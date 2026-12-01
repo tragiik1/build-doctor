@@ -53,3 +53,21 @@ test("divines show gains and losses", () => {
   assert.equal(divines(-2), "−2 div");
   assert.equal(divines(null), "–");
 });
+
+import { parseAmount } from "../lib/format.js";
+
+test("typed amounts read the way people write them", () => {
+  assert.equal(parseAmount("4,512"), 4512);
+  assert.equal(parseAmount("1,234,567"), 1234567);
+  assert.equal(parseAmount("4 512"), 4512);
+  assert.equal(parseAmount("1,5"), 1.5, "a decimal comma");
+  assert.equal(parseAmount("12,75"), 12.75);
+  assert.equal(parseAmount("1.5"), 1.5);
+  assert.equal(parseAmount("1.234,5"), 1234.5);
+  assert.equal(parseAmount("1,234.5"), 1234.5);
+  assert.equal(parseAmount("1.234.567"), 1234567);
+  assert.equal(parseAmount(" 75% "), 75);
+  assert.equal(parseAmount("-10"), -10);
+  assert.equal(parseAmount("0"), 0);
+  for (const bad of ["", " ", "abc", "1,2,3", "1..5", "5 div", null, undefined]) assert.equal(parseAmount(bad), null, String(bad));
+});

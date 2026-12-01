@@ -53,3 +53,22 @@ export function divines(v, withSign = false) {
   const sign = !withSign || n === "0" ? (v < 0 && n !== "0" ? "−" : "") : v > 0 ? "+" : "−";
   return `${sign}${n} div`;
 }
+
+/// A number as a person types it, or null: "4,512" and "4 512" are
+/// thousands, "1,5" and "1.5" are decimals, "1.234,5" and "1,234.5" both
+/// read the last mark as the decimal point. A trailing % is allowed.
+export function parseAmount(text) {
+  let t = String(text ?? "").replace(/[\s  ]/g, "").replace(/%$/, "");
+  if (!t) return null;
+  const comma = t.lastIndexOf(",");
+  const dot = t.lastIndexOf(".");
+  if (comma >= 0 && dot >= 0) {
+    // Both marks: the last one is the decimal point.
+    t = comma > dot ? t.replace(/\./g, "").replace(",", ".") : t.replace(/,/g, "");
+  } else if (comma >= 0) {
+    t = /^-?\d{1,3}(,\d{3})+$/.test(t) ? t.replace(/,/g, "") : t.replace(",", ".");
+  } else if (/^-?\d{1,3}(\.\d{3}){2,}$/.test(t)) {
+    t = t.replace(/\./g, "");
+  }
+  return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : null;
+}

@@ -426,7 +426,14 @@ impl Journal {
             return;
         };
         let len = file.metadata().map_or(0, |m| m.len());
-        let mut offset = session.log_offset.unwrap_or(len);
+        let Some(mut offset) = session.log_offset else {
+            // The log was not there when the session started: it is read
+            // from here on, and this place is kept so nothing after it is
+            // missed.
+            session.log_offset = Some(len);
+            let _ = self.save(&data);
+            return;
+        };
         if len < offset {
             // The log was cleared: everything in it is new.
             offset = 0;
@@ -451,9 +458,9 @@ impl Journal {
             }
         }
         session.log_offset = Some(offset + last_newline as u64 + 1);
-        let copy = data.clone();
-        drop(data);
-        let _ = self.save(&copy);
+        // Saved under the lock: a change made meanwhile (a session ended)
+        // must never be overwritten by this older copy.
+        let _ = self.save(&data);
     }
 
     pub fn report(&self) -> Result<Report, String> {
@@ -897,6 +904,34 @@ mod tests {
         writeln!(f, "ered Felled Hideout.").unwrap();
         j.poll();
         j.end(12.0).unwrap();
+
+        // A session started before the log could be found: from the first
+        // read on, every line is kept (each read used to start again from
+        // the end of the file, missing everything).
+        j.start("Ritual", None, 12.0, 0).unwrap();
+        j.change(|d| {
+            active(d)?.log_offset = None;
+            Ok(())
+        })
+        .unwrap();
+        j.poll();
+        writeln!(
+            f,
+            "2026/12/01 20:20:00 1 a [INFO Client 1] : You have entered Willow."
+        )
+        .unwrap();
+        j.poll();
+        writeln!(
+            f,
+            "2026/12/01 20:30:00 1 a [INFO Client 1] : You have entered Felled Hideout."
+        )
+        .unwrap();
+        j.poll();
+        let areas = j.report().unwrap().active.unwrap().areas;
+        assert!(
+            areas.iter().any(|a| a.name == "Willow" && a.seconds == 600),
+            "{areas:?}"
+        );
         let s = &j.report().unwrap().sessions[0];
         assert_eq!(s.areas[0].name, "Burial Bog");
         assert_eq!(s.areas[0].seconds, 420);

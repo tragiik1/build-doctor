@@ -84,7 +84,7 @@ pub fn item_check(pool: &Pool, xml: &str, item: &str) -> Result<ItemCheck> {
     let (id, info, warnings, skills, saved) = found.pop().expect("one item in, one out");
     let base = StatSheet::from_build_xml(&saved)?;
 
-    let raw = item.clone();
+    let raw = item;
     let tried = pool.map(
         xml,
         Some(&base),

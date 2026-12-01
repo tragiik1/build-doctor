@@ -160,8 +160,12 @@ function render() {
 // ---------------------------------------------------------------- events
 
 let hide = null;
+let latestCopy = 0;
 listen("overlay-item", (event) => {
   const it = event.payload;
+  // A slower check of an earlier copy never replaces the latest one.
+  if (it.copy < latestCopy) return;
+  latestCopy = it.copy;
   if (it.status === "checking") state.itemSeq += 1;
   state.item = it;
   clearTimeout(hide);
