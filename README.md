@@ -1,4 +1,4 @@
-# Mirrorbound
+# <img src="crates/app/icons/128x128.png" alt="" width="48" align="center"> Mirrorbound
 
 What makes you money in Path of Exile 2, and what your build really does.
 Every number comes from Path of Building PoE2's
