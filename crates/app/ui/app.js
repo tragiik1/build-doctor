@@ -1422,11 +1422,16 @@ function renderLogStatus(r) {
 
 function renderOverlay() {
   const on = state.overlayOn;
+  const taken = (state.app?.hotkeysTaken ?? []).map((k) => k.replace("CommandOrControl", "Ctrl"));
+  const takenNote = taken.length
+    ? `<div class="verdict warn"><strong>${esc(taken.join(" and "))} ${taken.length === 1 ? "is" : "are"} taken</strong><span class="muted">Another program, or another copy of Mirrorbound still running, holds ${taken.length === 1 ? "it" : "them"}. Close it (Task Manager shows it) and start Mirrorbound again to use ${taken.length === 1 ? "it" : "them"}.</span></div>`
+    : "";
   return `
     <div class="page-head"><div>
       <h1>In-game overlay</h1>
       <p>Item checks and your build card over Path of Exile 2.</p>
     </div></div>
+    ${takenNote}
     <div class="panel overlay-panel">
       <div class="overlay-row">
         <div><strong>Check items I copy in game</strong><div class="muted">Hover an item and press Ctrl+C. Path of Building tries it in every slot it fits on your open build, and the verdict shows at the top right of the screen.</div></div>
@@ -2256,6 +2261,8 @@ document.addEventListener("click", async (event) => {
     if (state.view === "gear") openGear();
     if (state.view === "market" && !state.market.data && !state.market.loading) loadMarket();
     if (state.view === "profit") openProfit();
+    // Hotkeys are registered just after start: ask again what was taken.
+    if (state.view === "overlay") invoke("app_info").then((info) => { state.app = info; render(); }).catch(() => {});
     // What each condition is worth is the page's answer: calculate it on
     // the first visit rather than wait for a click.
     if (state.view === "realistic" && !state.realistic && !state.busy

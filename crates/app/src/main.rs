@@ -55,6 +55,9 @@ pub(crate) struct AppState {
     /// The AI coach's conversation, with the build load it is about.
     conversation: Arc<Mutex<Option<(u64, Conversation)>>>,
     stop_answer: Arc<AtomicBool>,
+    /// Overlay hotkeys Windows would not give the app (another program, or
+    /// another copy of the app, holds them).
+    hotkeys_taken: Mutex<Vec<&'static str>>,
 }
 
 type CommandResult<T> = Result<T, String>;
@@ -768,13 +771,20 @@ async fn new_conversation(state: State<'_, AppState>) -> CommandResult<()> {
 struct AppInfo {
     version: String,
     commit: Option<&'static str>,
+    /// Overlay hotkeys that could not be registered.
+    hotkeys_taken: Vec<&'static str>,
 }
 
 #[tauri::command]
-fn app_info() -> AppInfo {
+fn app_info(state: State<'_, AppState>) -> AppInfo {
     AppInfo {
         version: update::version(),
         commit: update::commit(),
+        hotkeys_taken: state
+            .hotkeys_taken
+            .lock()
+            .map(|t| t.clone())
+            .unwrap_or_default(),
     }
 }
 
@@ -884,6 +894,7 @@ fn main() {
     if data.is_portable() {
         data.adopt_platform_installs();
     }
+    let error_log = data.root().join("startup-error.txt");
     tauri::Builder::default()
         .manage(AppState {
             library: library::Library::new(data.root()),
@@ -900,6 +911,14 @@ fn main() {
             cancel: Arc::new(AtomicBool::new(false)),
             conversation: Arc::new(Mutex::new(None)),
             stop_answer: Arc::new(AtomicBool::new(false)),
+            hotkeys_taken: Mutex::new(Vec::new()),
+        })
+        // Closing the main window quits: the overlay window would otherwise
+        // keep the app running unseen, holding its hotkeys.
+        .on_window_event(|window, event| {
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                window.app_handle().exit(0);
+            }
         })
         .plugin(tauri_plugin_opener::init())
         // The main window opens where it was last closed, at its size. The
@@ -910,9 +929,10 @@ fn main() {
                 .build(),
         )
         .plugin(
+            // The keys themselves are registered once the app runs (see
+            // `overlay::register_hotkeys`), so a key another program holds
+            // never stops the app from opening.
             tauri_plugin_global_shortcut::Builder::new()
-                .with_shortcuts([overlay::HOTKEY, overlay::SEARCH_HOTKEY])
-                .expect("the overlay hotkeys are valid")
                 .with_handler(|app, shortcut, event| {
                     use tauri_plugin_global_shortcut::{Shortcut, ShortcutState};
                     if event.state() != ShortcutState::Pressed {
@@ -936,6 +956,7 @@ fn main() {
                 eprintln!("The in-game overlay could not open: {err}");
             }
             overlay::watch_clipboard(app.handle().clone());
+            overlay::register_hotkeys(app.handle().clone());
             // The game log is read into a running session every few seconds,
             // so area times are right even while the window is hidden.
             let journal = Arc::clone(&app.state::<AppState>().journal);
@@ -1002,7 +1023,11 @@ fn main() {
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|err| {
-            eprintln!("Mirrorbound could not start: {err}");
+            // The app has no console: the reason goes to a file in the data
+            // folder, where it can be read.
+            let message = format!("Mirrorbound could not start: {err}\n");
+            eprint!("{message}");
+            let _ = std::fs::write(&error_log, message);
             std::process::exit(1);
         });
 }

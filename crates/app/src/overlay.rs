@@ -55,6 +55,32 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Registers the overlay's hotkeys with the system. A key can be briefly
+/// held by the copy of the app that is closing (after "Update and
+/// restart"), so each is tried for a few seconds; a key another program
+/// keeps is given up and named on the overlay page. The app runs either way.
+pub fn register_hotkeys(app: AppHandle) {
+    use tauri_plugin_global_shortcut::GlobalShortcutExt;
+    std::thread::spawn(move || {
+        for key in [HOTKEY, SEARCH_HOTKEY] {
+            let mut registered = false;
+            for _ in 0..20 {
+                if app.global_shortcut().register(key).is_ok() {
+                    registered = true;
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(250));
+            }
+            if !registered {
+                eprintln!("The hotkey {key} is held by another program.");
+                if let Ok(mut taken) = app.state::<AppState>().hotkeys_taken.lock() {
+                    taken.push(key);
+                }
+            }
+        }
+    });
+}
+
 /// What the overlay is told about a copied item.
 #[derive(Clone, Serialize)]
 #[serde(tag = "status", rename_all = "camelCase")]

@@ -3,6 +3,25 @@
 Running log so any session can pick up where the last stopped.
 Newest first.
 
+## 2026-12-01: It would not open: two startup bugs fixed
+
+**Reported:** the app does not open on the player's PC, with no message.
+
+- **Closing the window did not quit the app.** The overlay is a second,
+  invisible window that is always open, so closing the main window left the
+  app running unseen (no taskbar entry). Closing the main window now quits.
+- **A second start then died silently.** The overlay hotkeys were registered
+  as the app started, and if Windows refused one (the hidden copy above
+  still held Ctrl+Shift+D, or another program uses it) the whole app quit
+  before a window appeared. "Update and restart" could hit the same thing
+  when the new copy started before the old one let go. The hotkeys are now
+  registered after start, each retried for five seconds; a key that stays
+  taken is named on the overlay page with what to do, and the app runs.
+- Any error that still stops the app at start is written to
+  `startup-error.txt` in the data folder (the app has no console).
+- Checked on screen: a second copy now opens and says the keys are taken; a
+  close request to the main window ends the process.
+
 ## 2026-12-01: Renamed to Mirrorbound
 
 **Asked:** it is no longer a build tool first but a get-rich tool: call it
