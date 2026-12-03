@@ -16,10 +16,6 @@ pub const LABEL: &str = "overlay";
 pub const HOTKEY: &str = "CommandOrControl+Shift+D";
 /// Puts the build's stash and vendor search on the clipboard, to paste.
 pub const SEARCH_HOTKEY: &str = "CommandOrControl+Shift+F";
-/// The campaign route's next and previous step, held only while a route
-/// runs (so the keys stay free for other programs the rest of the time).
-pub const ROUTE_NEXT: &str = "CommandOrControl+Shift+N";
-pub const ROUTE_BACK: &str = "CommandOrControl+Shift+B";
 
 /// The overlay's size, in logical pixels, and its gap from the screen's
 /// right edge and top (below the game's minimap).
@@ -85,26 +81,43 @@ pub fn register_hotkeys(app: AppHandle) {
     });
 }
 
-/// Holds or releases the route's hotkeys. A key another program holds is
-/// left to it (the buttons on the Campaign page still work).
+/// Set while a route key is being chosen in Settings.
+pub static ROUTE_KEYS_PAUSED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Holds the route's next and back keys while a run is going (the player's
+/// choice, from Settings), and releases them otherwise, so they stay free
+/// for the game and other programs the rest of the time. A key another
+/// program holds is left to it (the buttons on the Campaign page still
+/// work).
 pub fn route_hotkeys(app: &AppHandle, on: bool) {
     use tauri_plugin_global_shortcut::GlobalShortcutExt;
-    // Only when it changes: most calls (every step) leave the keys as they are.
-    static HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if HELD.swap(on, Ordering::SeqCst) == on {
+    // Let go while the player picks a new key in Settings, or the key they
+    // press would be caught here instead of reaching the page.
+    let on = on && !ROUTE_KEYS_PAUSED.load(Ordering::SeqCst);
+    // The keys held now. Only a change does anything: most calls (every
+    // step) leave the keys as they are.
+    static HELD: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+    let Ok(mut held) = HELD.lock() else { return };
+    let wanted: Vec<String> = if on {
+        let (next, back) = app.state::<AppState>().settings.route_keys();
+        vec![next, back]
+    } else {
+        Vec::new()
+    };
+    if *held == wanted {
         return;
     }
     let keys = app.global_shortcut();
-    for key in [ROUTE_NEXT, ROUTE_BACK] {
-        let held = keys.is_registered(key);
-        if on && !held {
-            if let Err(err) = keys.register(key) {
-                eprintln!("The route hotkey {key} is held by another program: {err}");
-            }
-        } else if !on && held {
-            let _ = keys.unregister(key);
+    for key in held.iter().filter(|k| !wanted.contains(k)) {
+        let _ = keys.unregister(key.as_str());
+    }
+    for key in wanted.iter().filter(|k| !held.contains(k)) {
+        if let Err(err) = keys.register(key.as_str()) {
+            eprintln!("The route hotkey {key} is held by another program: {err}");
         }
     }
+    *held = wanted;
 }
 
 /// What the overlay is told about a copied item, with which copy it is

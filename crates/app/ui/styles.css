@@ -778,3 +778,17 @@ details[open] > summary::before { transform: rotate(45deg) translate(-1px, -1px)
 .run-reward { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 4px; background: rgba(201, 163, 93, 0.14); color: var(--accent); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
 .run-missed { display: block; color: var(--warn); font-size: 12px; }
 .run-time { color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* A hotkey you can change: shows the key, listens when clicked. */
+.key-btn {
+  all: unset; cursor: pointer; box-sizing: border-box; min-width: 96px; height: 30px; padding: 0 10px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface-2);
+  color: var(--text-2); font-size: 12px; transition: border-color 140ms, color 140ms;
+}
+.key-btn:hover { border-color: var(--accent-line); color: var(--text); }
+.key-btn.listening { border-color: var(--accent); color: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
+.key-btn kbd { font: 600 12px/1 var(--font); color: var(--text); }
+@keyframes pulse { 50% { border-color: var(--accent-line); } }
+.icon.spin { animation: spin 0.9s linear infinite; }
+.overlay-panel + .error { margin: 12px 0 0; }

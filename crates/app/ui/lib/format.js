@@ -86,3 +86,29 @@ export function clock(seconds) {
 export function clockDelta(seconds) {
   return `${seconds < 0 ? "−" : "+"}${clock(Math.abs(seconds))}`;
 }
+
+const KEY_NAMES = {
+  CommandOrControl: "Ctrl", Control: "Ctrl", Ctrl: "Ctrl", Alt: "Alt", Shift: "Shift", Super: "Win",
+  NumpadAdd: "Num +", NumpadSubtract: "Num −", NumpadMultiply: "Num *", NumpadDivide: "Num /",
+  NumpadDecimal: "Num .", NumpadEnter: "Num Enter", NumpadEqual: "Num =",
+  PageUp: "Page Up", PageDown: "Page Down", ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→",
+  Backquote: "`", Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Backslash: "\\",
+  Semicolon: ";", Quote: "'", Comma: ",", Period: ".", Slash: "/", Insert: "Insert", Delete: "Delete",
+  Home: "Home", End: "End",
+};
+
+/// A hotkey as the player reads it: "Alt+KeyN" → "Alt N", "NumpadAdd" → "Num +".
+export function keyLabel(accel) {
+  if (!accel) return "";
+  return accel.split("+").map((part) => KEY_NAMES[part]
+    ?? part.replace(/^Key([A-Z])$/, "$1").replace(/^Digit(\d)$/, "$1").replace(/^Numpad(\d)$/, "Num $1")).join(" ");
+}
+
+/// The hotkey a key press makes, in the hotkey plugin's spelling, or null
+/// while only modifiers are down.
+export function keyFromEvent(event) {
+  if (["Control", "Alt", "Shift", "Meta", "OS"].includes(event.key)) return null;
+  if (!event.code) return null;
+  const mods = [event.ctrlKey && "Control", event.altKey && "Alt", event.shiftKey && "Shift"].filter(Boolean);
+  return [...mods, event.code].join("+");
+}

@@ -3,6 +3,27 @@
 Running log so any session can pick up where the last stopped.
 Newest first.
 
+## 2026-12-03: Your own campaign keys, and Check for updates
+
+**Asked:** change the campaign's next-step key and make it changeable in
+Settings; a Check for updates button.
+
+- **Campaign keys:** next and previous step default to **Num +** and
+  **Num −** (one key each, free in the game, what speedrun splitters use).
+  Settings → Campaign: click a key, press the new one. Refused with a
+  reason: the same key for both, keys the game needs (Esc, Enter, Space,
+  Tab, Backspace) and the overlay's own keys. The keys are let go while a
+  new one is chosen, so the press reaches the page, and taken back after.
+  The overlay and Campaign page show whichever keys are set.
+- **Check for updates:** Settings → About. Says "up to date", offers
+  "Update to x.y.z", or says why it could not check.
+- Ctrl+, opens Settings while something is working, too.
+
+**Checked:** settings test (defaults, change, survive a restart, every
+refusal); key labels tested; on screen: F9 set for next, F9 refused for
+previous, Page Down set, then F9 and Page Down moved a running route
+forward and back.
+
 ## 2026-12-03: Streamlined: icons, a Settings gear, no taglines
 
 **Asked:** a more streamlined app, a settings icon and high-quality icons,

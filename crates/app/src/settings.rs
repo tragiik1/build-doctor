@@ -23,15 +23,68 @@ struct Stored {
     close_to_tray: bool,
     /// The player answered the "add to the Start menu" offer.
     shortcuts_offered: bool,
+    /// The campaign route's next and previous step keys (accelerators the
+    /// hotkey plugin reads, such as "NumpadAdd" or "Alt+KeyN").
+    route_next: String,
+    route_back: String,
 }
+
+/// The route keys at first start: the numpad, which the game leaves free
+/// and most speedrun splitters use.
+pub const ROUTE_NEXT: &str = "NumpadAdd";
+pub const ROUTE_BACK: &str = "NumpadSubtract";
 
 impl Default for Stored {
     fn default() -> Self {
         Self {
             close_to_tray: true,
             shortcuts_offered: false,
+            route_next: ROUTE_NEXT.into(),
+            route_back: ROUTE_BACK.into(),
         }
     }
+}
+
+/// Which route key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RouteKey {
+    Next,
+    Back,
+}
+
+/// Keys the app holds for something else, which a route key cannot take.
+const TAKEN: [&str; 2] = [crate::overlay::HOTKEY, crate::overlay::SEARCH_HOTKEY];
+
+/// Checks a key the player chose and gives it in one spelling, so the same
+/// key is always stored the same way.
+pub fn route_key(key: &str) -> Result<String, String> {
+    use tauri_plugin_global_shortcut::Shortcut;
+    let key = key.trim();
+    let parsed: Shortcut = key
+        .parse()
+        .map_err(|_| format!("{key} cannot be used as a hotkey."))?;
+    if parsed.mods.is_empty()
+        && matches!(
+            parsed.key,
+            tauri_plugin_global_shortcut::Code::Escape
+                | tauri_plugin_global_shortcut::Code::Enter
+                | tauri_plugin_global_shortcut::Code::Space
+                | tauri_plugin_global_shortcut::Code::Tab
+                | tauri_plugin_global_shortcut::Code::Backspace
+        )
+    {
+        return Err("That key is needed in the game. Choose another.".into());
+    }
+    let same = |other: &str| {
+        other
+            .parse::<Shortcut>()
+            .is_ok_and(|o| o.id() == parsed.id())
+    };
+    if TAKEN.iter().any(|t| same(t)) {
+        return Err("Mirrorbound already uses that key for the overlay.".into());
+    }
+    Ok(key.to_string())
 }
 
 pub struct Settings {
@@ -51,6 +104,8 @@ pub struct View {
     pub desktop: bool,
     pub start_with_windows: bool,
     pub data_folder: String,
+    pub route_next: String,
+    pub route_back: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -109,6 +164,31 @@ impl Settings {
         self.change(|s| s.close_to_tray = on)
     }
 
+    /// The route keys: next, then back.
+    pub fn route_keys(&self) -> (String, String) {
+        self.stored
+            .lock()
+            .map(|s| (s.route_next.clone(), s.route_back.clone()))
+            .unwrap_or_else(|_| (ROUTE_NEXT.into(), ROUTE_BACK.into()))
+    }
+
+    pub fn set_route_key(&self, which: RouteKey, key: &str) -> Result<(), String> {
+        let key = route_key(key)?;
+        let (next, back) = self.route_keys();
+        let other = if which == RouteKey::Next { back } else { next };
+        if route_key(&other).is_ok_and(|o| {
+            use tauri_plugin_global_shortcut::Shortcut;
+            o.parse::<Shortcut>().ok().map(|s| s.id())
+                == key.parse::<Shortcut>().ok().map(|s| s.id())
+        }) {
+            return Err("Next step and previous step need different keys.".into());
+        }
+        self.change(|s| match which {
+            RouteKey::Next => s.route_next = key,
+            RouteKey::Back => s.route_back = key,
+        })
+    }
+
     pub fn mark_offered(&self) -> Result<(), String> {
         self.change(|s| s.shortcuts_offered = true)
     }
@@ -116,6 +196,8 @@ impl Settings {
     pub fn view(&self) -> View {
         let stored = self.stored.lock().map(|s| s.clone()).unwrap_or_default();
         View {
+            route_next: stored.route_next.clone(),
+            route_back: stored.route_back.clone(),
             close_to_tray: stored.close_to_tray,
             shortcuts_offered: stored.shortcuts_offered,
             shortcuts_supported: cfg!(windows),
@@ -194,6 +276,34 @@ mod tests {
         let again = Settings::new(&dir);
         assert!(!again.close_to_tray());
         assert!(again.view().shortcuts_offered);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn route_keys_default_to_the_numpad_and_can_change() {
+        let dir = std::env::temp_dir().join(format!("mb-keys-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let s = Settings::new(&dir);
+        assert_eq!(
+            s.route_keys(),
+            ("NumpadAdd".into(), "NumpadSubtract".into())
+        );
+        s.set_route_key(RouteKey::Next, "F9").unwrap();
+        s.set_route_key(RouteKey::Back, "Alt+KeyB").unwrap();
+        assert_eq!(
+            Settings::new(&dir).route_keys(),
+            ("F9".into(), "Alt+KeyB".into())
+        );
+        // Refused: the same key twice, keys the game needs, the overlay's
+        // own keys, and what is not a key.
+        assert!(s.set_route_key(RouteKey::Back, "F9").is_err());
+        assert!(s.set_route_key(RouteKey::Next, "Escape").is_err());
+        assert!(
+            s.set_route_key(RouteKey::Next, "Control+Shift+KeyD")
+                .is_err()
+        );
+        assert!(s.set_route_key(RouteKey::Next, "Banana").is_err());
+        assert_eq!(s.route_keys(), ("F9".into(), "Alt+KeyB".into()));
         fs::remove_dir_all(dir).unwrap();
     }
 }

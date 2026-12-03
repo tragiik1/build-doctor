@@ -1,7 +1,7 @@
 // Mirrorbound interface. Every number shown comes from the Rust side, which
 // gets it from Path of Building; this file only lays it out.
 
-import { esc, fmt, pct, signed, pointChange, tone, sameSet, oneLine, duration, divines, parseAmount, clock, clockDelta } from "./lib/format.js";
+import { esc, fmt, pct, signed, pointChange, tone, sameSet, oneLine, duration, divines, parseAmount, clock, clockDelta, keyLabel, keyFromEvent } from "./lib/format.js";
 import { morphChildren } from "./lib/morph.js";
 import { markdown } from "./lib/markdown.js";
 import { compareWithGame } from "./lib/compare.js";
@@ -176,6 +176,20 @@ async function checkForUpdate() {
     if (release) state.update = { release, status: "available", progress: null };
   } catch {
     // Offline or GitHub unavailable: say nothing, try again next start.
+  }
+  render();
+}
+
+// "Check for updates" in Settings: says what it found, either way.
+async function checkNow() {
+  state.updateCheck = { status: "checking" };
+  render();
+  try {
+    const release = await invoke("check_update");
+    if (release) state.update = { release, status: "available", progress: null };
+    state.updateCheck = { status: release ? "found" : "current", at: Date.now() };
+  } catch (err) {
+    state.updateCheck = { status: "error", error: String(err) };
   }
   render();
 }
@@ -1169,6 +1183,10 @@ function followRunStep() {
   document.querySelector(".run-step.now")?.scrollIntoView({ block: "center", behavior: "smooth" });
 }
 
+function nextKey() {
+  return keyLabel(state.campaign.view?.keys?.[0] ?? "NumpadAdd");
+}
+
 function runElapsed(run) {
   return run.finished ?? run.elapsed + Math.floor((Date.now() - state.campaign.at) / 1000);
 }
@@ -1197,7 +1215,7 @@ function renderCampaign() {
   return head + (v.run ? renderRun(v) : renderRoutes(v)) + `
     <p class="note">${v.log
       ? `Zones come from the game's log file, ${esc(v.log)}: read only, nothing touches the game.`
-      : `The game's log file was not found, so steps only end with Ctrl+Shift+N. Set it on Profit.`}</p>`;
+      : `The game's log file was not found, so steps only end with ${esc(nextKey())}. Set it on Profit.`}</p>`;
 }
 
 function renderRoutes(v) {
@@ -1223,7 +1241,7 @@ function renderRoutes(v) {
           <ul>
             <li><strong># Name</strong> on the first line; <strong>source:</strong> and <strong>link:</strong> are optional.</li>
             <li><strong>## Zone</strong> starts the steps for a zone.</li>
-            <li>One step per line. End it with <strong>-&gt; Zone</strong> and it ticks itself when you enter that zone (the name exactly as the game shows it). Without one, Ctrl+Shift+N ticks it.</li>
+            <li>One step per line. End it with <strong>-&gt; Zone</strong> and it ticks itself when you enter that zone (the name exactly as the game shows it). Without one, the next-step key (${esc(nextKey())}, set in Settings) ticks it.</li>
             <li>A permanent bonus goes after <strong>|</strong>: Mirrorbound asks about it if you move on without ticking it.</li>
           </ul>
         </details>
@@ -1265,8 +1283,8 @@ function renderRun(v) {
         <span class="muted">${status}${delta != null ? ` · <span class="${delta <= 0 ? "pos" : "neg"}">${clockDelta(delta)}</span> against your best` : total != null ? ` · best ${clock(total)}` : ""}</span>
       </div>
       <div class="run-actions">
-        <button class="btn" data-action="route-back" ${off} title="Ctrl+Shift+B">Back</button>
-        ${run.finished == null ? `<button class="btn primary" data-action="route-next" ${off} title="Ctrl+Shift+N">Next step</button>` : `<button class="btn primary" data-action="route-start" data-id="${esc(run.route.id)}" ${off}>Run again</button>`}
+        <button class="btn" data-action="route-back" ${off} title="${esc(keyLabel(state.campaign.view?.keys?.[1]))}">Back</button>
+        ${run.finished == null ? `<button class="btn primary" data-action="route-next" ${off} title="${esc(nextKey())}">Next step</button>` : `<button class="btn primary" data-action="route-start" data-id="${esc(run.route.id)}" ${off}>Run again</button>`}
         <button class="link" data-action="route-stop" ${off}>Stop</button>
       </div>
     </div>
@@ -1308,6 +1326,28 @@ function settingRow(title, detail, control) {
   return `<div class="overlay-row"><div><strong>${title}</strong>${detail ? `<div class="muted">${detail}</div>` : ""}</div>${control}</div>`;
 }
 
+// A route key: shows the key, and listens for a new one when clicked.
+function keyButton(which, key) {
+  const listening = state.keyCapture === which;
+  return `<button class="key-btn ${listening ? "listening" : ""}" data-action="capture-key" data-which="${which}" title="${listening ? "Esc to cancel" : "Click, then press a key"}">${listening ? "Press a key" : `<kbd>${esc(keyLabel(key))}</kbd>`}</button>`;
+}
+
+function updateStatus() {
+  const c = state.updateCheck;
+  if (!c || c.status === "checking") return "";
+  if (c.status === "current") return ` <span class="faint">· up to date</span>`;
+  if (c.status === "error") return ` <span class="neg">· could not check: ${esc(c.error)}</span>`;
+  return "";
+}
+
+function updateButton() {
+  const u = state.update;
+  if (u?.status === "installing") return `<span class="faint">Updating…</span>`;
+  if (u) return `<button class="btn small primary" data-action="update">Update to ${esc(u.release.version)}</button>`;
+  const checking = state.updateCheck?.status === "checking";
+  return `<button class="btn small" data-action="check-update" ${checking ? 'aria-disabled="true"' : ""}>${icon("reload", checking ? "spin" : "")}${checking ? "Checking" : "Check for updates"}</button>`;
+}
+
 function renderSettings() {
   const s = state.settings;
   const head = `<div class="page-head"><div>
@@ -1326,13 +1366,19 @@ function renderSettings() {
     <div class="panel overlay-panel">
       ${settingRow("Close to tray", "The overlay keeps running. Right-click the tray icon to quit.", switchButton(s.closeToTray, "set-tray"))}
     </div>
+    <div class="section-head"><h2>Campaign</h2></div>
+    <div class="panel overlay-panel">
+      ${settingRow("Next step", "", keyButton("next", s.routeNext))}
+      ${settingRow("Previous step", "", keyButton("back", s.routeBack))}
+    </div>
+    ${state.keyError ? `<div class="error">${esc(state.keyError)}</div>` : ""}
     <div class="section-head"><h2>Data</h2></div>
     <div class="panel overlay-panel">
       ${settingRow("Data folder", `<span class="selectable">${esc(s.dataFolder)}</span>`, `<button class="btn small" data-action="open-data">${icon("folder")}Open</button>`)}
     </div>
     <div class="section-head"><h2>About</h2></div>
     <div class="panel overlay-panel">
-      ${settingRow("Mirrorbound", `<span class="selectable">${esc(state.app?.version ?? "")}</span>`, "")}
+      ${settingRow("Mirrorbound", `<span class="selectable">${esc(state.app?.version ?? "")}</span>${updateStatus()}`, updateButton())}
       ${settingRow("Path of Building", `<span class="selectable">${esc(state.engine?.installed ?? "not installed")}${state.overview ? ` · passive tree ${esc(state.overview.build.treeVersion ?? "–")}` : ""}</span>`, "")}
     </div>`;
 }
@@ -2532,6 +2578,9 @@ document.addEventListener("click", async (event) => {
     case "overlay-switch": setOverlayOn(!state.overlayOn); return;
     case "set-shortcut": return changeSetting("set_shortcut", { kind: target.dataset.kind, on: !state.settings?.[target.dataset.kind] });
     case "set-tray": return changeSetting("set_close_to_tray", { on: !state.settings?.closeToTray });
+    case "check-update": return checkNow();
+    case "capture-key":
+      return captureKey(state.keyCapture === target.dataset.which ? null : target.dataset.which);
     case "open-data": return invoke("open_data_folder").catch((err) => { state.error = String(err); render(); });
     case "offer-add":
       await changeSetting("set_shortcut", { kind: "startMenu", on: true });
@@ -2638,9 +2687,42 @@ document.addEventListener("change", (event) => {
   render();
 });
 
+// Starts or stops listening for a route key. The app lets go of the keys
+// meanwhile, so the one pressed reaches the page.
+function captureKey(which) {
+  if (!!which !== !!state.keyCapture) invoke("pause_route_keys", { paused: !!which }).catch(() => {});
+  state.keyCapture = which;
+  if (which) state.keyError = null;
+  render();
+}
+
+// A click anywhere else stops listening.
+document.addEventListener("pointerdown", (event) => {
+  if (state.keyCapture && !event.target.closest('[data-action="capture-key"]')) captureKey(null);
+}, true);
+
+// A route key being chosen in Settings takes the next key press.
+document.addEventListener("keydown", async (event) => {
+  if (!state.keyCapture) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if (event.key === "Escape") { captureKey(null); return; }
+  const key = keyFromEvent(event);
+  if (!key) return;
+  const which = state.keyCapture;
+  try {
+    state.settings = await invoke("set_route_key", { which, key });
+    state.keyError = null;
+    loadCampaign();
+  } catch (err) {
+    state.keyError = String(err);
+  }
+  captureKey(null);
+}, true);
+
 document.addEventListener("keydown", (event) => {
   // Ctrl+, : Settings, from anywhere once Path of Building is set up.
-  if ((event.ctrlKey || event.metaKey) && event.key === "," && state.engine?.installed && !state.busy) {
+  if ((event.ctrlKey || event.metaKey) && event.key === "," && state.engine?.installed) {
     event.preventDefault();
     state.view = "settings";
     state.error = null;

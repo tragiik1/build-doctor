@@ -175,6 +175,8 @@ pub struct View {
     /// Monster level of each zone the routes name, from Path of Building's
     /// world-area data (towns left out).
     pub levels: HashMap<String, u32>,
+    /// The next and back keys the player chose (set by the app).
+    pub keys: [String; 2],
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -538,6 +540,7 @@ impl Routes {
             })
         });
         View {
+            keys: Default::default(),
             routes: routes
                 .iter()
                 .map(|r| RouteInfo {

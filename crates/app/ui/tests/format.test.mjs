@@ -1,7 +1,7 @@
 // node --test crates/app/ui/tests
 import test from "node:test";
 import assert from "node:assert/strict";
-import { esc, fmt, pct, signed, pointChange, tone, sameSet, oneLine } from "../lib/format.js";
+import { esc, fmt, pct, signed, pointChange, tone, sameSet, oneLine, keyLabel, keyFromEvent } from "../lib/format.js";
 
 test("esc escapes everything that could become markup", () => {
   assert.equal(esc(`<a href="x" onclick='y'>&</a>`), "&lt;a href=&quot;x&quot; onclick=&#39;y&#39;&gt;&amp;&lt;/a&gt;");
@@ -82,4 +82,16 @@ test("run times read like a split timer", () => {
   assert.equal(clockDelta(-31), "−0:31");
   assert.equal(clockDelta(64), "+1:04");
   assert.equal(clockDelta(0), "+0:00");
+});
+
+test("hotkeys read as the player sees them", () => {
+  assert.equal(keyLabel("NumpadAdd"), "Num +");
+  assert.equal(keyLabel("NumpadSubtract"), "Num −");
+  assert.equal(keyLabel("Alt+KeyN"), "Alt N");
+  assert.equal(keyLabel("Control+Shift+Digit5"), "Ctrl Shift 5");
+  assert.equal(keyLabel("F9"), "F9");
+  assert.equal(keyLabel("Numpad7"), "Num 7");
+  assert.equal(keyFromEvent({ key: "+", code: "NumpadAdd" }), "NumpadAdd");
+  assert.equal(keyFromEvent({ key: "n", code: "KeyN", altKey: true }), "Alt+KeyN");
+  assert.equal(keyFromEvent({ key: "Shift", code: "ShiftLeft", shiftKey: true }), null);
 });

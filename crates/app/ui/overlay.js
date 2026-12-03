@@ -3,7 +3,7 @@
 // build card, shown and hidden with the hotkey. Every number is PoB's, from
 // the open build.
 
-import { esc, fmt, signed, tone, clock, clockDelta } from "./lib/format.js";
+import { esc, fmt, signed, tone, clock, clockDelta, keyLabel } from "./lib/format.js";
 import { morphChildren } from "./lib/morph.js";
 
 const { invoke } = window.__TAURI__.core;
@@ -187,7 +187,7 @@ function routeCard() {
     <div class="route-step">
       <div class="route-text">${esc(step.text)}</div>
       ${step.reward ? `<div class="route-reward">${esc(step.reward)}</div>` : ""}
-      <div class="route-ends">${step.until ? `Ends when you enter ${esc(step.until)}` : `<span class="key">Ctrl Shift N</span> when done`}</div>
+      <div class="route-ends">${step.until ? `Ends when you enter ${esc(step.until)}` : `<span class="key">${esc(keyLabel(state.route?.keys?.[0] ?? "NumpadAdd"))}</span> when done`}</div>
     </div>
     ${next ? `<div class="route-next"><span>Next</span>${esc(next.text)}</div>` : ""}
     ${missed.map((m) => `<div class="route-missed">Did you get ${esc(m.reward)} in ${esc(m.section)}? You moved on without ticking it.</div>`).join("")}

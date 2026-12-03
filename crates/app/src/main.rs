@@ -928,9 +928,12 @@ fn route_view_of(state: &AppState) -> route::View {
         .install(pob::PINNED_VERSION)
         .ok()
         .map(|i| i.src_dir().join("Data").join("WorldAreas.lua"));
-    state
+    let mut view = state
         .routes
-        .view(state.journal.log().as_deref(), world_areas.as_deref())
+        .view(state.journal.log().as_deref(), world_areas.as_deref());
+    let (next, back) = state.settings.route_keys();
+    view.keys = [next, back];
+    view
 }
 
 /// Tells both windows where the route run stands, and holds the route's
@@ -1017,6 +1020,29 @@ fn app_settings(state: State<'_, AppState>) -> settings::View {
 #[tauri::command]
 fn set_close_to_tray(state: State<'_, AppState>, on: bool) -> CommandResult<settings::View> {
     state.settings.set_close_to_tray(on)?;
+    Ok(state.settings.view())
+}
+
+/// Lets go of the route keys while one is being chosen, and takes them
+/// back after.
+#[tauri::command]
+fn pause_route_keys(app: AppHandle, paused: bool) {
+    overlay::ROUTE_KEYS_PAUSED.store(paused, std::sync::atomic::Ordering::SeqCst);
+    std::thread::spawn(move || route_changed(&app));
+}
+
+#[tauri::command]
+fn set_route_key(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    which: settings::RouteKey,
+    key: String,
+) -> CommandResult<settings::View> {
+    state.settings.set_route_key(which, &key)?;
+    // Hold the new key now if a run is going (and let go of the old one).
+    // Off the window's thread: registering waits on the hotkey plugin.
+    let handle = app.clone();
+    std::thread::spawn(move || route_changed(&handle));
     Ok(state.settings.view())
 }
 
@@ -1153,12 +1179,21 @@ fn main() {
                     if is(overlay::SEARCH_HOTKEY) {
                         let app = app.clone();
                         std::thread::spawn(move || overlay::copy_search(&app));
-                    } else if is(overlay::ROUTE_NEXT) || is(overlay::ROUTE_BACK) {
+                    } else if let Some(next) = {
+                        let (next, back) = app.state::<AppState>().settings.route_keys();
+                        if is(&next) {
+                            Some(true)
+                        } else if is(&back) {
+                            Some(false)
+                        } else {
+                            None
+                        }
+                    } {
                         // On a thread of its own: this handler runs while the
                         // hotkey plugin holds its lock, and route_changed
                         // registers or releases hotkeys (it would wait on
                         // itself forever).
-                        let (app, next) = (app.clone(), is(overlay::ROUTE_NEXT));
+                        let app = app.clone();
                         std::thread::spawn(move || {
                             let routes = &app.state::<AppState>().routes;
                             let _ = if next { routes.next() } else { routes.back() };
@@ -1264,6 +1299,8 @@ fn main() {
             route_back,
             route_import,
             route_confirm,
+            set_route_key,
+            pause_route_keys,
             route_remove,
             set_close_to_tray,
             set_shortcut,
