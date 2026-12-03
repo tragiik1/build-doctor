@@ -7,16 +7,16 @@
 @font-face { font-family: "Inter"; font-weight: 700; src: url("fonts/inter-700.woff2") format("woff2"); }
 
 :root {
-  --card: rgba(13, 15, 27, 0.95);
+  --card: rgba(12, 12, 12, 0.95);
   --line: rgba(255, 255, 255, 0.09);
-  --text: #e8e9f0;
-  --text-2: #a8abbd;
-  --text-3: #6c7088;
+  --text: #ededed;
+  --text-2: #a3a3a3;
+  --text-3: #6b6b6b;
   --accent: #d9aa4e;
   --pos: #5fcf96;
   --neg: #ef7b7b;
   --warn: #e3b55c;
-  --normal: #d9dbe2;
+  --normal: #dcdcdc;
   --magic: #8f8fff;
   --rare: #ece27a;
   --unique: #d07a3c;

@@ -3,6 +3,20 @@
 Running log so any session can pick up where the last stopped.
 Newest first.
 
+## 2026-12-03: Black, and page names in the sidebar
+
+**Asked:** names next to the sidebar icons again, now that there are fewer
+pages; black instead of navy.
+
+- **Sidebar:** each page shows its icon and name. Hovering one shows its
+  count or state and its key (Ctrl+1 to Ctrl+9, Ctrl+, for Settings).
+  The top bar's "where you are" now starts in line with the page.
+- **Black:** neutral black and greys in the app, the overlay and the
+  window behind them; the gold accent stays.
+
+**Checked:** on screen (Builds, Build, Diagnosis with a hover note,
+Profit, the overlay's run card); UI tests, DOM diff browser test, clippy.
+
 ## 2026-12-03: Ink design
 
 **Asked:** design A "Ink" for the whole app, with B "Vault" text (Cinzel

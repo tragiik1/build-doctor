@@ -915,8 +915,8 @@ function pageNote(id) {
 function railButton(id, label, key) {
   const note = pageNote(id);
   const live = (id === "profit" && state.profit.report?.active) || (id === "campaign" && note) || (id === "ask" && state.ask.working);
-  const tip = [label, note, key ? `Ctrl+${key}` : ""].filter(Boolean).join(" · ");
-  return `<button class="rail-btn ${currentView() === id ? "on" : ""} ${id === "overlay" && !state.overlayOn ? "dim" : ""}" data-view="${id}" data-tip="${esc(tip)}" aria-label="${esc(label)}">${icon(id)}${live ? `<i class="rail-dot"></i>` : ""}</button>`;
+  const title = [note, key ? `Ctrl+${key}` : ""].filter(Boolean).join(" · ");
+  return `<button class="rail-btn ${currentView() === id ? "on" : ""} ${id === "overlay" && !state.overlayOn ? "dim" : ""}" data-view="${id}" ${title ? `data-tip="${esc(title)}"` : ""}>${icon(id)}<span>${esc(label)}</span>${live ? `<i class="rail-dot"></i>` : ""}</button>`;
 }
 
 function renderRail() {
@@ -925,11 +925,11 @@ function renderRail() {
   const buttons = (list) => list.map(([id, label]) => railButton(id, label, ++key <= 9 ? key : 0)).join("");
   return `
     <nav class="rail" aria-label="Pages">
-      <button class="rail-btn ${currentView() === "home" ? "on" : ""}" data-view="home" data-tip="Builds" aria-label="Builds">${icon("home")}</button>
+      <button class="rail-btn ${currentView() === "home" ? "on" : ""}" data-view="home">${icon("home")}<span>Builds</span></button>
       ${pages.length ? `<hr>${buttons(pages)}` : ""}
       <hr>
       ${buttons(TOOL_PAGES)}
-      <button class="rail-btn end ${state.view === "settings" ? "on" : ""}" data-view="settings" data-tip="Settings · Ctrl+," aria-label="Settings">${icon("settings")}</button>
+      <button class="rail-btn end ${state.view === "settings" ? "on" : ""}" data-view="settings" data-tip="Ctrl+,">${icon("settings")}<span>Settings</span></button>
     </nav>`;
 }
 
@@ -1000,9 +1000,9 @@ function renderTop() {
       <div class="top-start">
       <button class="brand" data-view="home" aria-label="Builds">${MARK}<span class="brand-word">Mirrorbound</span></button>
       <span class="crumbs">
-        ${b ? `<span class="sep">/</span><button class="crumb" data-view="home" data-tip="Switch build" data-tip-side="below">${esc(b.ascendancy ?? b.class)}${b.level != null ? `<span class="faint">level ${esc(b.level)}</span>` : ""}</button>` : ""}
+        ${b ? `<button class="crumb" data-view="home" data-tip="Switch build" data-tip-side="below">${esc(b.ascendancy ?? b.class)}${b.level != null ? `<span class="faint">level ${esc(b.level)}</span>` : ""}</button>` : ""}
         ${b && state.source?.kind === "pob" ? `<button class="icon-btn small" data-action="reload" data-tip="Reload from Path of Building" data-tip-side="below" aria-label="Reload" ${state.busy ? 'aria-disabled="true"' : ""}>${icon("reload")}</button>` : ""}
-        <span class="sep">/</span><span class="crumb-page">${esc(PAGES[view] ?? "")}</span>
+        ${b ? `<span class="sep">/</span>` : ""}<span class="crumb-page">${esc(PAGES[view] ?? "")}</span>
       </span>
       </div>
       <button class="search" data-action="palette" aria-label="Search or jump to">${icon("search")}<span>Search or jump to</span><kbd>Ctrl K</kbd></button>
