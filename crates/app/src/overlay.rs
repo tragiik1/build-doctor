@@ -135,7 +135,7 @@ pub struct ItemMessage {
 #[serde(tag = "status", rename_all = "camelCase")]
 pub enum ItemEvent {
     /// Being checked: the item's name and rarity as the game wrote them,
-    /// and its text (for the main window's Check an item page).
+    /// and its text (for the main window's Items page).
     Checking {
         name: String,
         rarity: String,

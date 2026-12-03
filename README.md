@@ -7,7 +7,7 @@
 | Page | What it does |
 | --- | --- |
 | **Profit** | Divines an hour for every strategy, build, craft and flip you try. It learns what pays you and counts down to your first mirror. |
-| **Market timing** | What to sell, hold and buy on each day of a league, from every past league's trades. |
+| **Market** | What to sell, hold and buy on each day of a league, from every past league's trades. |
 
 ## Level fast
 
@@ -19,12 +19,14 @@
 
 | Page | What it does |
 | --- | --- |
-| **Your build** | What to fix first, in order. Every gain is measured by Path of Building. |
-| **Check an item** | Upgrade or not, slot by slot, for any item you copy in game. |
-| **Gear upgrades** | What each stat is worth to you, and a trade search ranked by it. |
-| **Passive tree plan** | Point-neutral respecs, step by step. |
-| **Realistic numbers** | Your numbers without the combat conditions PoB assumes. |
-| **Ask the coach** | Answers from your build and cited sources, on your own Claude API key. |
+| **Build** | What to fix first, in order. Every gain is measured by Path of Building. |
+| **Diagnosis** | Problems, fixes and what one more skill level is worth. |
+| **Gear** | What each stat is worth to you, and a trade search ranked by it. |
+| **Items** | Upgrade or not, slot by slot, for any item you copy in game. |
+| **Tree** | Point-neutral respecs, step by step. |
+| **Conditions** | Your numbers without the combat conditions PoB assumes. |
+| **Stats** | Every number PoB gives, checked against the game. |
+| **Assistant** | Answers from your build and cited sources, on your own Claude API key. |
 
 ## In game
 
@@ -62,7 +64,7 @@ It never reads game memory, never sends input to the game and never asks for you
 - **One folder:** the app, `mirrorbound-cli.exe` and Path of Building (in `data`, about 50 MB, every file verified) all stay in the Mirrorbound folder. Move or delete the folder to move or remove everything.
 - **Updates:** each download is checked against the release's SHA-256 before anything is replaced.
 - **Profit sessions:** type what you own in divines at the start and end (exalts convert at today's exchange rate). A strategy is judged after an hour of play, and no rate shows under ten minutes. Areas come from `Client.txt` in the game's `logs` folder.
-- **Shortcuts:** Ctrl+1 to Ctrl+9 open the pages in the sidebar.
+- **Shortcuts:** Ctrl+K searches pages, builds and actions. Ctrl+1 to Ctrl+9 open the pages in the sidebar, Ctrl+, opens Settings.
 - **Settings:** Start menu, desktop and start-with-Windows shortcuts, whether closing keeps it in the tray, and the data folder. Starting it again while it runs brings up the running copy.
 
 </details>
@@ -80,7 +82,7 @@ mirrorbound-cli gear <build> --slot "Ring 1" # what each stat is worth, and a tr
 mirrorbound-cli realistic <build>            # numbers without assumed combat conditions
 mirrorbound-cli todo <build>                 # passive tree plan, step by step
 mirrorbound-cli market                       # exchange prices now, and what past leagues did
-mirrorbound-cli ask <build> "<question>"     # the AI coach (ANTHROPIC_API_KEY)
+mirrorbound-cli ask <build> "<question>"     # the assistant (ANTHROPIC_API_KEY)
 mirrorbound-cli audit <build>                # redo every what-if from an edited build file
 mirrorbound-cli verify                       # precision gate over fixtures/
 ```

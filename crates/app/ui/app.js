@@ -45,6 +45,7 @@ const state = {
   changes: null,         // after a reload: { before: overview } to compare with
 
   homeFilter: "",
+  palette: { open: false, q: "", at: 0 },  // the command bar (Ctrl+K)
   overlayOn: loadOverlayOn(),  // the in-game overlay checks copied items
   homeAll: false,        // list every build, not the first HOME_ROWS
   profit: {
@@ -210,23 +211,6 @@ listen("update-progress", (event) => {
   if (state.update) state.update.progress = total ? done / total : null;
   render();
 });
-
-function renderUpdate() {
-  const u = state.update;
-  if (!u) return "";
-  if (u.status === "installing") {
-    const pctText = u.progress != null ? ` ${Math.round(u.progress * 100)}%` : "";
-    return `<div class="update">Updating to ${esc(u.release.version)}…${pctText}<div class="track ${u.progress == null ? "indeterminate" : ""}"><i style="${u.progress == null ? "" : `width:${(u.progress * 100).toFixed(1)}%`}"></i></div></div>`;
-  }
-  if (u.status === "error") {
-    return `<div class="update">Update failed: ${esc(u.error)} <button class="link" data-action="update">Try again</button></div>`;
-  }
-  return `<div class="update">Version ${esc(u.release.version)} is available <button class="link accent" data-action="update">Update and restart</button></div>`;
-}
-
-function versionLabel() {
-  return state.app ? `Mirrorbound ${esc(state.app.version)}` : "";
-}
 
 async function refreshEngine() {
   state.engine = await invoke("engine_status");
@@ -739,34 +723,13 @@ function phaseShare(phase) {
 
 function render() {
   const root = document.getElementById("app");
-  const home = !state.overview && !["profit", "campaign", "market", "ask", "overlay", "settings"].includes(state.view);
-  const html = home
-    ? renderStart()
-    : `<div class="shell" data-key="shell">${renderRail()}<main class="main"><div class="page" data-key="${esc(state.view)}-${state.loadSeq}">${renderView()}</div></main></div>`;
+  const view = currentView();
+  const html = `<div class="shell" data-key="shell">${renderTop()}${renderRail()}<main class="main"><div class="page ${view === "home" ? "home-page" : ""}" data-key="${esc(view)}-${state.loadSeq}">${view === "home" ? renderStart() : renderView()}</div></main>${renderPalette()}</div>`;
   const next = document.createElement("template");
   next.innerHTML = html;
   morphChildren(root, next.content);
-  placeIndicator();
   followRunStep();
-}
-
-// The gold marker beside the open page slides to it.
-function placeIndicator() {
-  const nav = document.querySelector(".nav");
-  const mark = nav?.querySelector(".nav-mark");
-  if (!mark) return;
-  const active = nav.querySelector("button.active");
-  if (!active) { mark.style.opacity = "0"; return; }
-  const first = !mark.dataset.placed;
-  if (first) mark.style.transition = "none";
-  mark.style.opacity = "1";
-  mark.style.transform = `translateY(${active.offsetTop}px)`;
-  mark.style.height = `${active.offsetHeight}px`;
-  if (first) {
-    void mark.offsetHeight;
-    mark.style.transition = "";
-    mark.dataset.placed = "1";
-  }
+  if (state.palette.open) document.getElementById("palette-q")?.focus();
 }
 
 // How long ago a unix time was, in words.
@@ -874,7 +837,6 @@ function renderStart() {
     </section>`;
   const setup = `
     <section class="home-section home-setup">
-      <h2>Set up</h2>
       <p class="muted">Path of Building ${esc(e?.pinned ?? "")} · about 50 MB · kept apart from your own copy</p>
       ${state.settings?.shortcutsSupported ? `<div class="setup-choices">
         ${setupChoice("startMenu", "Add to the Start menu")}
@@ -894,27 +856,16 @@ function renderStart() {
       </div>
     </section>`;
   return `
-    <div class="home" data-key="home">
-      <header class="home-head">
-        <div class="wordmark">${MARK}Mirrorbound</div>
-        <span class="home-head-right">${ready ? `<button class="icon-btn" data-view="settings" title="Settings · Ctrl+," aria-label="Settings">${icon("settings")}</button>` : ""}</span>
-      </header>
-      <div class="home-body">
-        ${state.update ? `<div class="home-update">${renderUpdate()}</div>` : ""}
-        ${ready && shortcutOffer() ? `<div class="offer">
-          <span><strong>Add Mirrorbound to the Start menu?</strong></span>
-          <span class="offer-actions"><button class="btn small primary" data-action="offer-add">Add</button><button class="link" data-action="offer-skip">Not now</button></span>
-        </div>` : ""}
-        ${state.profit.report?.active ? `<button class="home-link session-banner" data-view="profit">
-          <span><strong>Session running: ${esc(state.profit.report.active.strategy)}</strong><span class="muted">${profitNote()} · end it on Profit with what you own</span></span>
-          <span class="home-link-go">Open</span>
-        </button>` : ""}
-        ${busy ? renderBusy() : ""}
-        ${state.error ? `<div class="error">${esc(state.error)}</div>` : ""}
-        ${ready ? list + code : setup}
-        ${market}
-      </div>
-    </div>`;
+    <div class="page-head"><h1>${ready ? "Builds" : "Set up"}</h1></div>
+    ${ready && shortcutOffer() ? `<div class="offer">
+      <strong>Add Mirrorbound to the Start menu?</strong>
+      <span class="offer-actions"><button class="btn small primary" data-action="offer-add">Add</button><button class="btn small ghost" data-action="offer-skip">Not now</button></span>
+    </div>` : ""}
+    ${state.profit.report?.active ? `<button class="banner" data-view="profit">${icon("profit")}<span><strong>${esc(state.profit.report.active.strategy)}</strong><span class="muted">Session running · ${profitNote()}</span></span><span class="banner-go">Open</span></button>` : ""}
+    ${busy ? renderBusy() : ""}
+    ${state.error ? `<div class="error">${esc(state.error)}</div>` : ""}
+    ${ready ? list + code : setup}
+    ${market}`;
 }
 
 function renderBusy() {
@@ -928,85 +879,136 @@ function renderBusy() {
     </div>`;
 }
 
-// The pages that need no build, in the sidebar's order.
-const TOOLS = () => [
-  ["profit", "Profit", profitNote()],
-  ["campaign", "Campaign", campaignNote()],
-  ["ask", "Ask the coach", state.ask.working ? "…" : ""],
-  ["market", "Market timing", ""],
-  ["overlay", "In-game overlay", state.overlayOn ? "" : "off"],
-];
+// The pages, in the rail's order: the build's (shown while one is open),
+// then the tools. Ctrl+1 to Ctrl+9 go to them top to bottom.
+const BUILD_PAGES = [["brief", "Build"], ["diagnosis", "Diagnosis"], ["gear", "Gear"], ["item", "Items"], ["plan", "Tree"], ["realistic", "Conditions"], ["stats", "Stats"]];
+const TOOL_PAGES = [["profit", "Profit"], ["campaign", "Campaign"], ["ask", "Assistant"], ["market", "Market"], ["overlay", "Overlay"]];
+const PAGES = Object.fromEntries([["home", "Builds"], ...BUILD_PAGES, ...TOOL_PAGES, ["settings", "Settings"]]);
+const TOOLS = () => TOOL_PAGES.map(([id, label]) => [id, label, pageNote(id)]);
 
-// Ctrl+1 to Ctrl+9 go to the sidebar's pages, top to bottom.
-function navItems(items, before = 0) {
-  return items.map(([id, label, note], i) => {
-    const key = before + i + 1;
-    return `<button class="${state.view === id ? "active" : ""}" data-view="${id}"${key <= 9 ? ` title="Ctrl+${key}"` : ""}>${icon(id)}<span>${label}</span><small>${esc(note)}</small></button>`;
-  }).join("");
+// The open view, with no build open counting the build's pages as Builds.
+function currentView() {
+  if (!state.overview && (state.view === "home" || BUILD_PAGES.some(([id]) => id === state.view))) return "home";
+  return state.view;
 }
 
-function railFoot() {
-  return `<div class="rail-foot">
-        ${renderUpdate()}
-        <div class="rail-foot-row">
-          <button class="icon-btn ${state.view === "settings" ? "active" : ""}" data-view="settings" title="Settings · Ctrl+," aria-label="Settings">${icon("settings")}</button>
-        </div>
-      </div>`;
+// What a page's rail button says besides its name: a count, or that
+// something runs there.
+function pageNote(id) {
+  const o = state.overview;
+  if (id === "diagnosis" && state.diagnosis?.status === "done") {
+    const n = state.diagnosis.result.findings.filter((f) => f.severity !== "note").length;
+    return n ? `${n} ${n === 1 ? "finding" : "findings"}` : "";
+  }
+  if (id === "plan" && state.plan) return `${state.plan.steps.length} steps`;
+  if (id === "realistic" && o) {
+    const n = o.assumptions.filter((a) => a.kind === "condition").length;
+    return n ? `${n} assumed` : "";
+  }
+  if (id === "profit") return profitNote();
+  if (id === "campaign") return campaignNote();
+  if (id === "ask" && state.ask.working) return "answering";
+  if (id === "overlay" && !state.overlayOn) return "off";
+  return "";
+}
+
+function railButton(id, label, key) {
+  const note = pageNote(id);
+  const live = (id === "profit" && state.profit.report?.active) || (id === "campaign" && note) || (id === "ask" && state.ask.working);
+  const tip = [label, note, key ? `Ctrl+${key}` : ""].filter(Boolean).join(" · ");
+  return `<button class="rail-btn ${currentView() === id ? "on" : ""} ${id === "overlay" && !state.overlayOn ? "dim" : ""}" data-view="${id}" data-tip="${esc(tip)}" aria-label="${esc(label)}">${icon(id)}${live ? `<i class="rail-dot"></i>` : ""}</button>`;
 }
 
 function renderRail() {
-  if (!state.overview) {
-    return `
-    <aside class="rail">
-      <div class="wordmark">${MARK}Mirrorbound</div>
-      <div class="build-id">
-        <div class="meta">No build open</div>
-        <div class="build-links"><button class="link" data-action="to-start">Open a build</button></div>
-      </div>
-      <nav class="nav">
-        <span class="nav-mark" data-measured aria-hidden="true"></span>
-        ${navItems(TOOLS())}
-      </nav>
-      ${railFoot()}
-    </aside>`;
-  }
-  const b = state.overview.build;
-  const conditions = state.overview.assumptions.filter((a) => a.kind === "condition").length;
-  const findings = state.diagnosis?.status === "done" ? state.diagnosis.result.findings.filter((f) => f.severity !== "note").length : null;
-  const build = [
-    ["brief", "Your build", ""],
-    ["diagnosis", "Diagnosis", findings ? `${findings}` : ""],
-    ["gear", "Gear upgrades", ""],
-    ["item", "Check an item", ""],
-    ["plan", "Passive tree plan", state.plan ? `${state.plan.steps.length}` : ""],
-    ["realistic", "Realistic numbers", conditions ? `${conditions}` : ""],
-    ["stats", "Stats", ""],
-  ];
+  const pages = state.overview ? BUILD_PAGES : [];
+  let key = 0;
+  const buttons = (list) => list.map(([id, label]) => railButton(id, label, ++key <= 9 ? key : 0)).join("");
   return `
-    <aside class="rail">
-      <div class="wordmark">${MARK}Mirrorbound</div>
-      <div class="build-id">
-        ${state.source?.kind === "pob" ? `<div class="file" title="From Path of Building's folder">${esc(state.source.name)}</div>` : ""}
-        ${state.source?.kind === "example" ? `<div class="file">Example build</div>` : ""}
-        <div class="asc">${esc(b.ascendancy ?? b.class)}</div>
-        <div class="meta">${b.ascendancy ? esc(b.class) + " · " : ""}Level ${esc(b.level ?? "–")}</div>
-        <div class="meta">${esc(b.mainSkill ?? "")}</div>
-        <div class="build-links">
-          <button class="link" data-action="reset">Switch build</button>
-          ${state.source?.kind === "pob" ? `<button class="link" data-action="reload" title="Read the build again after saving changes in Path of Building" ${state.busy ? 'aria-disabled="true"' : ""}>Reload</button>` : ""}
-        </div>
-      </div>
-      <nav class="nav">
-        <span class="nav-mark" data-measured aria-hidden="true"></span>
-        ${navItems(build)}
-        <div class="nav-group">Tools</div>
-        ${navItems(TOOLS(), build.length)}
-      </nav>
-      ${railFoot()}
-    </aside>`;
+    <nav class="rail" aria-label="Pages">
+      <button class="rail-btn ${currentView() === "home" ? "on" : ""}" data-view="home" data-tip="Builds" aria-label="Builds">${icon("home")}</button>
+      ${pages.length ? `<hr>${buttons(pages)}` : ""}
+      <hr>
+      ${buttons(TOOL_PAGES)}
+      <button class="rail-btn end ${state.view === "settings" ? "on" : ""}" data-view="settings" data-tip="Settings · Ctrl+," aria-label="Settings">${icon("settings")}</button>
+    </nav>`;
 }
 
-const PAGES = { campaign: "Campaign", settings: "Settings", profit: "Profit", brief: "Your build", ask: "Ask the coach", market: "Market timing", overlay: "In-game overlay", diagnosis: "Diagnosis", gear: "Gear upgrades", item: "Check an item", plan: "Passive tree plan", realistic: "Realistic numbers", stats: "Stats" };
+// ---------------------------------------------------------------- command bar
+
+function openPalette(open) {
+  state.palette = { open, q: "", at: 0 };
+  render();
+}
+
+// Everything the command bar can do: pages, builds to open, actions. Each
+// item is a button carrying the same data attributes as the rest of the app,
+// so a click does exactly what that button does elsewhere.
+function paletteItems() {
+  const ready = !!state.engine?.installed;
+  const items = [];
+  const page = (id, label, hint = "") => items.push({ group: "Pages", icon: id === "home" ? "home" : id, label, hint, attr: `data-view="${id}"` });
+  page("home", "Builds");
+  if (state.overview) for (const [id, label] of BUILD_PAGES) page(id, label, pageNote(id));
+  for (const [id, label] of TOOL_PAGES) page(id, label, pageNote(id));
+  page("settings", "Settings");
+  if (ready) {
+    for (const b of homeBuilds()) items.push({ group: "Builds", icon: "brief", label: b.name, hint: b.detail, attr: b.open, search: b.search });
+  }
+  const action = (label, attr, ico, hint = "") => items.push({ group: "Actions", icon: ico, label, hint, attr });
+  if (state.overview && state.source?.kind === "pob") action("Reload build", `data-action="reload"`, "reload", "from Path of Building");
+  if (state.overview) action("Close build", `data-action="reset"`, "close");
+  if (ready) action("Open the example build", `data-action="example"`, "book");
+  action("Check for updates", `data-action="check-update"`, "reload");
+  action("Open the data folder", `data-action="open-data"`, "folder");
+  const q = state.palette.q.trim().toLowerCase();
+  if (!q) return items.filter((i) => i.group !== "Builds" || items.indexOf(i) < items.findIndex((x) => x.group === "Builds") + 5);
+  const words = q.split(/\s+/);
+  return items.filter((i) => {
+    const text = `${i.label} ${i.hint} ${i.search ?? ""}`.toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
+}
+
+function renderPalette() {
+  if (!state.palette.open) return "";
+  const items = paletteItems();
+  const at = Math.min(state.palette.at, Math.max(items.length - 1, 0));
+  let group = null;
+  const rows = items.map((it, i) => {
+    const head = it.group !== group ? `<div class="pal-group">${(group = it.group)}</div>` : "";
+    return `${head}<button class="pal-item ${i === at ? "on" : ""}" ${it.attr} data-at="${i}">${icon(it.icon)}<span class="pal-label">${esc(it.label)}</span>${it.hint ? `<span class="pal-hint">${esc(it.hint)}</span>` : ""}${i === at ? `<kbd>Enter</kbd>` : ""}</button>`;
+  }).join("");
+  return `
+    <div class="palette-dim" data-action="palette-close" data-key="palette-dim"></div>
+    <div class="palette" role="dialog" aria-label="Search or jump to" data-key="palette">
+      <label class="pal-q">${icon("search")}<input id="palette-q" type="text" placeholder="Search pages, builds and actions" value="${esc(state.palette.q)}" spellcheck="false" autocomplete="off"><kbd>Esc</kbd></label>
+      <div class="pal-list">${rows || `<div class="pal-none">Nothing matches “${esc(state.palette.q)}”</div>`}</div>
+    </div>`;
+}
+
+// The top bar: the mark, where you are, the command bar and updates.
+function renderTop() {
+  const b = state.overview?.build;
+  const view = currentView();
+  const u = state.update;
+  const update = !u ? ""
+    : u.status === "installing" ? `<span class="top-note">Updating to ${esc(u.release.version)}${u.progress != null ? ` · ${Math.round(u.progress * 100)}%` : ""}</span>`
+    : u.status === "error" ? `<button class="btn small" data-action="update" title="${esc(u.error)}">${icon("reload")}Update failed, retry</button>`
+    : `<button class="btn small primary" data-action="update">${icon("reload")}Update to ${esc(u.release.version)}</button>`;
+  return `
+    <header class="top">
+      <div class="top-start">
+      <button class="brand" data-view="home" aria-label="Builds">${MARK}<span class="brand-word">Mirrorbound</span></button>
+      <span class="crumbs">
+        ${b ? `<span class="sep">/</span><button class="crumb" data-view="home" data-tip="Switch build" data-tip-side="below">${esc(b.ascendancy ?? b.class)}${b.level != null ? `<span class="faint">level ${esc(b.level)}</span>` : ""}</button>` : ""}
+        ${b && state.source?.kind === "pob" ? `<button class="icon-btn small" data-action="reload" data-tip="Reload from Path of Building" data-tip-side="below" aria-label="Reload" ${state.busy ? 'aria-disabled="true"' : ""}>${icon("reload")}</button>` : ""}
+        <span class="sep">/</span><span class="crumb-page">${esc(PAGES[view] ?? "")}</span>
+      </span>
+      </div>
+      <button class="search" data-action="palette" aria-label="Search or jump to">${icon("search")}<span>Search or jump to</span><kbd>Ctrl K</kbd></button>
+      <span class="top-end">${update}</span>
+    </header>`;
+}
 
 function renderView() {
   const here = !state.busy || state.busy.view === state.view;
@@ -1043,7 +1045,6 @@ function stat(group, name) {
 }
 
 // The coach: what the numbers mean and what to do, in order.
-const TOOL_PAGES = { gear: "Gear upgrades", item: "Check an item", plan: "Passive tree plan", realistic: "Realistic numbers" };
 
 const TERMS = [
   ["Max hit", "The biggest single hit of one damage type you survive from full, as Path of Building calculates it against the enemy set in its configuration."],
@@ -1057,7 +1058,7 @@ const TERMS = [
 function renderBrief() {
   const head = `
     <div class="page-head"><div>
-      <h1>Your build</h1>
+      <h1>Build</h1>
     </div></div>`;
   const b = state.brief;
   if (!b || b.status === "running") {
@@ -1080,7 +1081,7 @@ function renderBrief() {
           <div class="step-actions">
             <details class="step-why"><summary>Why</summary><p>${esc(s.why)}</p></details>
             ${s.source ? `<button class="link step-source" data-open="${esc(s.source.url)}">${esc(s.source.label)}</button>` : ""}
-            ${s.tool ? `<button class="btn small" data-view="${s.tool}">Open ${esc(TOOL_PAGES[s.tool])}</button>` : ""}
+            ${s.tool ? `<button class="btn small" data-view="${s.tool}">Open ${esc(PAGES[s.tool])}</button>` : ""}
           </div>
         </div>
       </li>`).join("")}
@@ -1661,13 +1662,13 @@ function renderDecisions(r) {
     <div class="panel-body">
       <div class="decide">
         <select id="p-kind" class="input">${KINDS.map(([v, l]) => `<option value="${v}" ${p.kind === v ? "selected" : ""}>${l}</option>`).join("")}</select>
-        <input class="input" id="p-what" value="${esc(p.what)}" placeholder="What (e.g. essence on a bow)" autocomplete="off">
+        <input class="input" id="p-what" value="${esc(p.what)}" placeholder="What you did" autocomplete="off">
         <input class="input num" id="p-spent" value="${esc(p.spent)}" placeholder="Spent" inputmode="decimal" autocomplete="off" title="Divines spent">
         <input class="input num" id="p-got" value="${esc(p.got)}" placeholder="Worth now" inputmode="decimal" autocomplete="off" title="Divines it sold for, or is worth now">
         <button class="btn" data-action="p-decide" ${off}>Add</button>
       </div>
       ${totals}
-      ${recent.length ? `<ul class="lines decisions">${recent.map((d) => `<li><span class="slot">${KIND_WORD[d.kind] ?? esc(d.kind)}</span><span>${esc(d.what)} <span class="${tone(d.got - d.spent)}">${divines(d.got - d.spent, true)}</span></span><button class="link forget" data-action="p-forget-decision" data-id="${d.id}" title="Remove">×</button></li>`).join("")}</ul>` : `<div class="faint">Log what you spend and what it sold for or is worth now, and this shows whether crafting and flipping actually pay you.</div>`}
+      ${recent.length ? `<ul class="lines decisions">${recent.map((d) => `<li><span class="slot">${KIND_WORD[d.kind] ?? esc(d.kind)}</span><span>${esc(d.what)} <span class="${tone(d.got - d.spent)}">${divines(d.got - d.spent, true)}</span></span><button class="link forget" data-action="p-forget-decision" data-id="${d.id}" aria-label="Remove">${icon("close")}</button></li>`).join("")}</ul>` : `<div class="faint">Log what you spend and what it sold for or is worth now, and this shows whether crafting and flipping actually pay you.</div>`}
     </div>
   </div>`;
 }
@@ -1705,7 +1706,7 @@ function renderOverlay() {
     : "";
   return `
     <div class="page-head"><div>
-      <h1>In-game overlay</h1>
+      <h1>Overlay</h1>
     </div></div>
     ${takenNote}
     <div class="panel overlay-panel">
@@ -1725,12 +1726,12 @@ function renderOverlay() {
     <ol class="panel overlay-steps">
       <li><span>1</span><div>Run Path of Exile 2 in <strong>Windowed Fullscreen</strong> (Options, Graphics, Display Mode). Nothing can draw over exclusive fullscreen.</div></li>
       <li><span>2</span><div>Keep Mirrorbound open, with the build you play.</div></li>
-      <li><span>3</span><div>Copy an item in game with <strong>Ctrl+C</strong>. The result also lands on Check an item here.</div></li>
+      <li><span>3</span><div>Copy an item in game with <strong>Ctrl+C</strong>. The result also lands on Items here.</div></li>
     </ol>
     <p class="note">The overlay never touches the game: it sends no keys, reads no memory and takes no clicks or focus. It reads only item text you copy yourself, with the game's own Ctrl+C.</p>`;
 }
 
-// Market timing: what currencies did from this day of past leagues on.
+// Market: what currencies did from this day of past leagues on.
 const MARKET_ROWS = 30;
 
 function marketPrice(divines, exPerDiv) {
@@ -1767,7 +1768,7 @@ function renderMarket() {
   const m = state.market;
   const head = `
     <div class="page-head"><div>
-      <h1>Market timing</h1>
+      <h1>Market</h1>
     </div>
     <div class="seg">
       <button class="${m.mode === "now" ? "on" : ""}" data-market-mode="now">League now</button>
@@ -1901,13 +1902,13 @@ function renderAsk() {
   const st = ask.status;
   const head = `
     <div class="page-head"><div>
-      <h1>Ask the coach</h1>
+      <h1>Assistant</h1>
     </div>${st?.key ? renderModelPicker() : ""}</div>`;
   if (!st) return `<div class="ask-page">${head}</div>`;
   if (!st.key) return `<div class="ask-page">${head}${renderKeySetup()}</div>`;
   const thread = ask.thread.length
     ? `<div class="thread">${ask.thread.map(renderExchange).join("")}</div>`
-    : `${state.overview ? "" : `<p class="ask-general muted">No build is open: the coach answers from Path of Building's game data, the Currency Exchange and the PoE2 wiki and guide sites. Open a build for answers measured on it.</p>`}<div class="suggestions">${(state.overview ? SUGGESTIONS : GENERAL_SUGGESTIONS).map((q) => `<button class="suggestion" data-ask="${esc(q)}" ${ask.working ? 'aria-disabled="true"' : ""}>${esc(q)}</button>`).join("")}</div>`;
+    : `${state.overview ? "" : `<p class="ask-general muted">No build is open: the assistant answers from Path of Building's game data, the Currency Exchange and the PoE2 wiki and guide sites. Open a build for answers measured on it.</p>`}<div class="suggestions">${(state.overview ? SUGGESTIONS : GENERAL_SUGGESTIONS).map((q) => `<button class="suggestion" data-ask="${esc(q)}" ${ask.working ? 'aria-disabled="true"' : ""}>${esc(q)}</button>`).join("")}</div>`;
   const composer = `
     <div class="composer">
       <textarea id="ask-input" class="paste ask-input" rows="2" spellcheck="true" placeholder="${state.overview ? "Ask about your build" : "Ask about an item, a gem, a mechanic or the market"}" ${ask.working ? "disabled" : ""}>${esc(ask.draft)}</textarea>
@@ -1937,7 +1938,7 @@ function renderModelPicker() {
 
 function renderKeySetup() {
   return `<div class="panel setup"><div class="panel-body">
-    <h2>Set up the coach</h2>
+    <h2>Set up the assistant</h2>
     <p class="muted">Runs on your own Anthropic API key. Each answer shows what it cost.</p>
     <ol class="how">
       <li>Sign in to the Anthropic Console and add credit under Billing.</li>
@@ -2039,10 +2040,10 @@ function renderNext() {
   const o = state.overview;
   const conditions = o.assumptions.filter((a) => a.kind === "condition").length;
   const rows = [
-    ["gear", "Gear upgrades", "Pick a slot: Path of Building measures what every stat that can roll there is worth to you, then opens a trade search ranked by it."],
-    ["item", "Check an item", "Paste an item copied in game with Ctrl+C. Path of Building equips it in each slot it fits and shows exactly what changes."],
-    ["plan", "Passive tree plan", "The best passive swaps for your build, same point count, each one recalculated. Respecs cost only gold."],
-    ["realistic", "Realistic numbers", conditions
+    ["gear", "Gear", "Pick a slot: Path of Building measures what every stat that can roll there is worth to you, then opens a trade search ranked by it."],
+    ["item", "Items", "Paste an item copied in game with Ctrl+C. Path of Building equips it in each slot it fits and shows exactly what changes."],
+    ["plan", "Tree", "The best passive swaps for your build, same point count, each one recalculated. Respecs cost only gold."],
+    ["realistic", "Conditions", conditions
       ? `Your numbers assume ${conditions} combat condition${conditions === 1 ? "" : "s"} (enemy Shocked, recently hit…). See what each is worth and keep only the ones you really sustain.`
       : "This build assumes no combat conditions, so its numbers are already the realistic ones."],
     ["stats", "Stats", "Every number Path of Building calculated, what they assume, and the gear mods it cannot read."],
@@ -2169,7 +2170,7 @@ function renderGear() {
   const t = state.trade;
   const head = `
     <div class="page-head"><div>
-      <h1>Gear upgrades</h1>
+      <h1>Gear</h1>
     </div></div>`;
   if (!g) return head + (state.gearLoading ? loader("Reading your gear", "Path of Building lists what each slot wears.") : "");
 
@@ -2221,7 +2222,7 @@ function renderSlotValues(v) {
       </div>
       <ol class="how">
         <li>The search lists items for sale, best for your build first. Its weighted sum is the estimated gain in percent, adding up each stat's value below.</li>
-        <li>Copy an item you like (the trade site's copy button) and paste it into <button class="link accent" data-view="item">Check an item</button> for the exact result: stats measured alone can be worth more or less together.</li>
+        <li>Copy an item you like (the trade site's copy button) and paste it into <button class="link accent" data-view="item">Items</button> for the exact result: stats measured alone can be worth more or less together.</li>
         ${sameBase && !t.anyBase ? `<li>Only ${esc(v.slot.base)} is searched: ${v.slot.tradeCategory.startsWith("weapon.") ? "a base's own damage is" : "a base's own defences are"} not in the weights, so other bases would rank wrongly.</li>` : ""}
       </ol>
       ${rows.length ? table(shown) : `<div class="muted">No stat that can roll here adds to ${t.goal === "damage" ? "damage" : t.goal === "survival" ? "survival" : "damage or survival"} for this build.</div>`}
@@ -2235,7 +2236,7 @@ function renderItem() {
   const c = state.itemCheck;
   const head = `
     <div class="page-head"><div>
-      <h1>Check an item</h1>
+      <h1>Items</h1>
     </div></div>
     <div class="panel" style="margin-bottom:16px"><div class="panel-body" style="padding-top:14px">
       <textarea class="paste item-paste" id="item-paste" spellcheck="false" placeholder="Paste an item here" ${state.busy ? "disabled" : ""}>${esc(state.itemText)}</textarea>
@@ -2354,7 +2355,7 @@ function renderRealistic() {
   const conditions = state.overview.assumptions.filter((a) => a.kind === "condition");
   const head = `
     <div class="page-head"><div>
-      <h1>Realistic numbers</h1>
+      <h1>Conditions</h1>
     </div>
     ${!r || stale ? `<button class="btn primary" data-action="realistic" ${state.busy || !conditions.length ? 'aria-disabled="true"' : ""}>${r ? "Update with your ticks" : "Calculate"}</button>` : ""}</div>`;
   if (!conditions.length) return head + `<div class="panel empty">This build assumes no combat conditions, so its numbers already are the realistic ones.</div>`;
@@ -2368,7 +2369,7 @@ function renderRealistic() {
   const summary = `
     <div class="panel" style="margin-bottom:16px"><div class="panel-body" style="padding-top:12px">
       <table class="data">
-        <tr><th></th>${columns.map(([t]) => `<th colspan="2">${t}</th>`).join("")}</tr>
+        <tr><th></th>${columns.map(([t]) => `<th>${t}</th><th></th>`).join("")}</tr>
         ${r.metrics.map((m, i) => `<tr><td>${esc(m.label)}</td>${columns.map(([, values, col], c) => {
           const v = values[i];
           const type = m.key === "minHit" && r.minHitType[col] ? ` <span class="faint">${esc(r.minHitType[col])}</span>` : "";
@@ -2429,7 +2430,7 @@ function renderPlan() {
   const total = state.overview.assumptions.filter((a) => a.kind === "condition").length;
   const head = `
     <div class="page-head"><div>
-      <h1>Passive tree plan</h1>
+      <h1>Tree</h1>
     </div></div>
     <div class="panel toolbar-panel"><div class="toolbar">
       <span class="field-label">Goal</span>
@@ -2456,7 +2457,7 @@ function renderPlan() {
     </div>`;
   }
   if (!p) {
-    return head + `<div class="panel empty">${total && !keptCount ? "No conditions kept: nodes that need one (an enemy Shocked, say) will count as worth nothing. Tick what you sustain under Realistic numbers first, or build the plan as is." : "Build the plan to see the best passive swaps for your build."}</div>`;
+    return head + `<div class="panel empty">${total && !keptCount ? "No conditions kept: nodes that need one (an enemy Shocked, say) will count as worth nothing. Tick what you sustain under Conditions first, or build the plan as is." : "Build the plan to see the best passive swaps for your build."}</div>`;
   }
 
   const label = p.usesFullDps ? "Full DPS" : "DPS";
@@ -2524,6 +2525,7 @@ function delta(label, change) {
 document.addEventListener("click", async (event) => {
   const target = event.target.closest("[data-action],[data-view],[data-goal],[data-steps],[data-loss],[data-slot],[data-trade-goal],[data-open],[data-ask],[data-market-mode],[data-market-sort],[data-saved],[data-forget],[data-pob]");
   if (!target || target.getAttribute("aria-disabled") === "true") return;
+  if (state.palette.open && target.closest(".palette")) state.palette.open = false;
   if (target.dataset.view) {
     state.view = target.dataset.view;
     state.copied = false;
@@ -2534,6 +2536,7 @@ document.addEventListener("click", async (event) => {
     if (state.view === "market" && !state.market.data && !state.market.loading) loadMarket();
     if (state.view === "profit") openProfit();
     if (state.view === "campaign") loadCampaign();
+    if (state.view === "home") refreshSaved();
     // Hotkeys are registered just after start: ask again what was taken.
     if (state.view === "overlay") invoke("app_info").then((info) => { state.app = info; render(); }).catch(() => {});
     // What each condition is worth is the page's answer: calculate it on
@@ -2579,6 +2582,8 @@ document.addEventListener("click", async (event) => {
     case "set-shortcut": return changeSetting("set_shortcut", { kind: target.dataset.kind, on: !state.settings?.[target.dataset.kind] });
     case "set-tray": return changeSetting("set_close_to_tray", { on: !state.settings?.closeToTray });
     case "check-update": return checkNow();
+    case "palette": return openPalette(true);
+    case "palette-close": return openPalette(false);
     case "capture-key":
       return captureKey(state.keyCapture === target.dataset.which ? null : target.dataset.which);
     case "open-data": return invoke("open_data_folder").catch((err) => { state.error = String(err); render(); });
@@ -2596,7 +2601,7 @@ document.addEventListener("click", async (event) => {
     case "new-conversation": return newConversation();
     case "market-retry": state.market.data = state.market.mode === "start" ? state.market.data : null; state.market.now = null; return loadMarket();
     case "market-all": state.market.all = true; render(); return;
-    case "to-start": state.view = "brief"; state.error = null; render(); refreshSaved(); return;
+    case "to-start": state.view = "home"; state.error = null; render(); refreshSaved(); return;
     case "save-key": return saveKey();
     case "remove-key": return removeKey();
     case "realistic": return runRealistic();
@@ -2647,6 +2652,7 @@ document.addEventListener("input", (event) => {
   if (id === "route-draft") { state.campaign.draft = event.target.value; return; }
   if (id.startsWith("game-")) { state.game[id.slice(5)] = event.target.value; render(); return; }
   if (id === "paste") state.pasteDraft = event.target.value;
+  if (id === "palette-q") { state.palette.q = event.target.value; state.palette.at = 0; render(); return; }
   if (id === "home-filter") { state.homeFilter = event.target.value; render(); return; }
   if (id === "ask-input") state.ask.draft = event.target.value;
   if (id === "market-filter") { state.market.filter = event.target.value; render(); return; }
@@ -2696,6 +2702,14 @@ function captureKey(which) {
   render();
 }
 
+document.addEventListener("pointermove", (event) => {
+  const item = event.target.closest?.(".pal-item");
+  if (item && Number(item.dataset.at) !== state.palette.at) {
+    state.palette.at = Number(item.dataset.at);
+    render();
+  }
+});
+
 // A click anywhere else stops listening.
 document.addEventListener("pointerdown", (event) => {
   if (state.keyCapture && !event.target.closest('[data-action="capture-key"]')) captureKey(null);
@@ -2729,23 +2743,34 @@ document.addEventListener("keydown", (event) => {
     render();
     return;
   }
-  // Ctrl+1 to Ctrl+9: the sidebar's pages, top to bottom.
+  // Ctrl+K: the command bar.
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+    event.preventDefault();
+    openPalette(!state.palette.open);
+    return;
+  }
+  if (state.palette.open) {
+    if (event.key === "Escape") { event.preventDefault(); openPalette(false); return; }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const n = paletteItems().length;
+      if (n) state.palette.at = (state.palette.at + (event.key === "ArrowDown" ? 1 : n - 1)) % n;
+      render();
+      document.querySelector(".pal-item.on")?.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    if (event.key === "Enter") {
+      event.preventDefault();
+      document.querySelector(".pal-item.on")?.click();
+      return;
+    }
+  }
+  // Ctrl+1 to Ctrl+9: the rail's pages, top to bottom.
   if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && /^[1-9]$/.test(event.key)) {
-    const index = Number(event.key) - 1;
-    const page = document.querySelectorAll(".rail .nav button[data-view]")[index];
-    // The home screen has no sidebar: its tools, in the sidebar's order.
-    const home = !document.querySelector(".rail") && TOOLS().map(([id]) => id)[index];
-    if (page) {
+    const page = document.querySelectorAll(".rail [data-view]:not([data-view=home]):not([data-view=settings])")[Number(event.key) - 1];
+    if (page && state.engine?.installed) {
       event.preventDefault();
       page.click();
-    } else if (home && state.engine?.installed && !state.busy) {
-      event.preventDefault();
-      state.view = home;
-      state.error = null;
-      render();
-      if (home === "profit") openProfit();
-      if (home === "campaign") loadCampaign();
-      if (home === "market" && !state.market.data && !state.market.loading) loadMarket();
     }
     return;
   }
@@ -2766,7 +2791,7 @@ document.addEventListener("keydown", (event) => {
 // On the home screen, pasting anywhere outside a text field opens what was
 // pasted: a build code or link.
 document.addEventListener("paste", (event) => {
-  if (state.overview || state.view === "market" || state.view === "ask" || state.busy || !state.engine?.installed) return;
+  if (currentView() !== "home" || state.palette.open || state.busy || !state.engine?.installed) return;
   const t = event.target;
   if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
   const text = event.clipboardData?.getData("text")?.trim();

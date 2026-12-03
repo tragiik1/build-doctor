@@ -1,17 +1,22 @@
 /* The in-game overlay: small cards over the game, readable at a glance on
-   any scene behind them. Same palette as the app. */
+   any scene behind them. Same palette and type as the app. */
+
+@font-face { font-family: "Inter"; font-weight: 400; src: url("fonts/inter-400.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 500; src: url("fonts/inter-500.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 600; src: url("fonts/inter-600.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 700; src: url("fonts/inter-700.woff2") format("woff2"); }
 
 :root {
-  --card: rgba(15, 16, 19, 0.94);
-  --line: rgba(255, 255, 255, 0.08);
-  --text: #ececee;
-  --text-2: #a5abb4;
-  --text-3: #6f7681;
-  --accent: #c9a35d;
-  --pos: #6fc59b;
-  --neg: #e57b7c;
-  --warn: #d8b45e;
-  --normal: #d9dbde;
+  --card: rgba(13, 15, 27, 0.95);
+  --line: rgba(255, 255, 255, 0.09);
+  --text: #e8e9f0;
+  --text-2: #a8abbd;
+  --text-3: #6c7088;
+  --accent: #d9aa4e;
+  --pos: #5fcf96;
+  --neg: #ef7b7b;
+  --warn: #e3b55c;
+  --normal: #d9dbe2;
   --magic: #8f8fff;
   --rare: #ece27a;
   --unique: #d07a3c;
@@ -21,7 +26,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
 body {
-  font: 13px/1.45 "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif;
+  font: 13px/1.45 Inter, "Segoe UI", system-ui, sans-serif;
   font-feature-settings: "tnum" 1;
   color: var(--text);
   -webkit-font-smoothing: antialiased;
@@ -33,7 +38,7 @@ body {
 .card {
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 8px;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
   padding: 12px 14px;
   animation: enter 160ms ease-out both;
@@ -107,7 +112,7 @@ body {
 
 .route { padding: 11px 14px 12px; }
 .route-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
-.route-name { color: var(--accent); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.route-name { color: var(--accent); font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .route-clock { display: flex; gap: 8px; align-items: baseline; font-size: 12px; flex: none; }
 .route-clock b { font-size: 15px; font-weight: 600; color: var(--text); }
 .route-where { display: flex; justify-content: space-between; gap: 10px; margin-top: 6px; color: var(--text-3); font-size: 11.5px; }
@@ -116,6 +121,6 @@ body {
 .route-reward { display: inline-block; margin-top: 7px; padding: 2px 8px; border-radius: 4px; background: rgba(201, 163, 93, 0.14); color: var(--accent); font-size: 12px; font-weight: 600; }
 .route-ends { margin-top: 8px; color: var(--text-3); font-size: 11.5px; }
 .route-next { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--line); color: var(--text-2); font-size: 12px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.route-next span { color: var(--text-3); margin-right: 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
+.route-next span { color: var(--text-3); margin-right: 6px; font-size: 12px; }
 .route-missed { margin-top: 8px; color: var(--warn); font-size: 12px; }
 .route-keys { margin-top: 8px; color: var(--text-3); font-size: 11.5px; }

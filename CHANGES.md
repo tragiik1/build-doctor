@@ -3,6 +3,38 @@
 Running log so any session can pick up where the last stopped.
 Newest first.
 
+## 2026-12-03: Ink design
+
+**Asked:** design A "Ink" for the whole app, with B "Vault" text (Cinzel
+for page titles, Inter for everything else) and the L1 logo; spacing and
+alignment exact.
+
+- **Colours:** deep navy ink with one gold accent. Flat panels with
+  hairline borders and 6px corners; solid gold primary buttons.
+- **Type:** Cinzel 600 for page titles, Inter for the rest. Both are
+  bundled (`crates/app/ui/fonts`, SIL Open Font License), so nothing
+  loads from the web.
+- **Logo:** the mirror and MIRRORBOUND in Cinzel, top left; it opens
+  Builds.
+- **Layout:** a top bar (logo, where you are, search, update) and a slim
+  icon rail. Hovering an icon names the page, with its count or state
+  and its key. The home screen sits inside the same frame.
+- **Ctrl+K:** one search over pages, builds and actions (reload, close
+  the build, example build, check for updates, data folder). Arrow keys,
+  Enter, Esc.
+- **One-word pages:** Builds, Build, Diagnosis, Gear, Items, Tree,
+  Conditions, Stats, Profit, Campaign, Assistant, Market, Overlay,
+  Settings.
+- **Spacing:** every panel has the same 18px inner edge; inputs,
+  selects, segmented controls and buttons are all 30px (small ones
+  26px). The two Profit tables share column widths. On Conditions, each
+  column title sits over its number.
+- The in-game overlay uses the same colours and Inter.
+
+**Checked:** every page, the command bar, the build card, the run card
+and the first-start screen on screen at 1280x820; clippy, Rust tests,
+UI unit tests, DOM diff browser test.
+
 ## 2026-12-03: Your own campaign keys, and Check for updates
 
 **Asked:** change the campaign's next-step key and make it changeable in
