@@ -88,7 +88,7 @@ kbd { font: 500 11px/1 var(--font); padding: 3px 5px; border: 1px solid var(--bo
 .top {
   grid-column: 1 / 3; position: relative; z-index: 3;
   display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px;
-  padding: 0 12px 0 14px; background: var(--rail); border-bottom: 1px solid var(--border);
+  padding: 0 0 0 14px; background: var(--rail); border-bottom: 1px solid var(--border);
 }
 .brand { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 9px; flex: none; width: calc(var(--rail-w) - 14px); }
 .brand .mark { width: 24px; height: 24px; flex: none; }
@@ -109,7 +109,17 @@ kbd { font: 500 11px/1 var(--font); padding: 3px 5px; border: 1px solid var(--bo
 .search:hover { border-color: var(--border-strong); color: var(--text-2); }
 .search .icon { width: 15px; height: 15px; }
 .search kbd { margin-left: auto; }
-.top-end { justify-self: end; display: flex; align-items: center; gap: 10px; }
+.top-end { justify-self: end; align-self: stretch; display: flex; align-items: center; gap: 10px; }
+.win-controls { display: flex; align-self: stretch; margin-left: 4px; }
+.win-btn {
+  all: unset; cursor: default; box-sizing: border-box; width: 46px; height: 100%;
+  display: grid; place-items: center; color: var(--text-2);
+  transition: background 120ms, color 120ms;
+}
+.win-btn .icon { width: 14px; height: 14px; stroke-width: 1.5; }
+.win-btn[data-win="maximize"] .icon { width: 12px; height: 12px; }
+.win-btn:hover { background: var(--surface-3); color: var(--text); }
+.win-btn.close:hover { background: #c42b1c; color: #fff; }
 .top-note { color: var(--text-2); font-size: 12px; }
 
 /* The sidebar: one row per page, icon and name. */

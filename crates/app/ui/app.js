@@ -9,11 +9,15 @@ import { icon } from "./lib/icons.js";
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
+// The window has no system title bar: the top bar is the title bar, with
+// its own minimise, maximise and close.
+const appWindow = window.__TAURI__.window.getCurrentWindow();
 
 const state = {
   engine: null,          // { installed, pinned }
   busy: null,            // { title, detail, progress: 0..1 | null }
   error: null,
+  maximized: false,      // the window fills the screen: the middle window button restores
   view: "brief",         // brief | ask | diagnosis | gear | item | plan | realistic | stats
   brief: null,           // { status: "running" | "done" | "error", result, error }
   overview: null,
@@ -996,17 +1000,21 @@ function renderTop() {
     : u.status === "error" ? `<button class="btn small" data-action="update" title="${esc(u.error)}">${icon("reload")}Update failed, retry</button>`
     : `<button class="btn small primary" data-action="update">${icon("reload")}Update to ${esc(u.release.version)}</button>`;
   return `
-    <header class="top">
-      <div class="top-start">
+    <header class="top" data-tauri-drag-region>
+      <div class="top-start" data-tauri-drag-region>
       <button class="brand" data-view="home" aria-label="Builds">${MARK}<span class="brand-word">Mirrorbound</span></button>
-      <span class="crumbs">
+      <span class="crumbs" data-tauri-drag-region>
         ${b ? `<button class="crumb" data-view="home" data-tip="Switch build" data-tip-side="below">${esc(b.ascendancy ?? b.class)}${b.level != null ? `<span class="faint">level ${esc(b.level)}</span>` : ""}</button>` : ""}
         ${b && state.source?.kind === "pob" ? `<button class="icon-btn small" data-action="reload" data-tip="Reload from Path of Building" data-tip-side="below" aria-label="Reload" ${state.busy ? 'aria-disabled="true"' : ""}>${icon("reload")}</button>` : ""}
         ${b ? `<span class="sep">/</span>` : ""}<span class="crumb-page">${esc(PAGES[view] ?? "")}</span>
       </span>
       </div>
       <button class="search" data-action="palette" aria-label="Search or jump to">${icon("search")}<span>Search or jump to</span><kbd>Ctrl K</kbd></button>
-      <span class="top-end">${update}</span>
+      <span class="top-end" data-tauri-drag-region>${update}<span class="win-controls">
+        <button class="win-btn" data-win="minimize" aria-label="Minimise">${icon("minimize")}</button>
+        <button class="win-btn" data-win="maximize" aria-label="${state.maximized ? "Restore" : "Maximise"}">${icon(state.maximized ? "restore" : "maximize")}</button>
+        <button class="win-btn close" data-win="close" aria-label="Close">${icon("close")}</button>
+      </span></span>
     </header>`;
 }
 
@@ -2522,6 +2530,20 @@ function delta(label, change) {
 
 // ---------------------------------------------------------------- events
 
+// Window buttons. Close goes through the window's close request, so
+// "Close to tray" in Settings still decides what it does.
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-win]");
+  if (!button) return;
+  const run = { minimize: () => appWindow.minimize(), maximize: () => appWindow.toggleMaximize(), close: () => appWindow.close() }[button.dataset.win];
+  run?.().catch(() => {});
+});
+async function syncMaximized() {
+  const maximized = await appWindow.isMaximized().catch(() => state.maximized);
+  if (maximized !== state.maximized) { state.maximized = maximized; render(); }
+}
+appWindow.onResized(syncMaximized);
+
 document.addEventListener("click", async (event) => {
   const target = event.target.closest("[data-action],[data-view],[data-goal],[data-steps],[data-loss],[data-slot],[data-trade-goal],[data-open],[data-ask],[data-market-mode],[data-market-sort],[data-saved],[data-forget],[data-pob]");
   if (!target || target.getAttribute("aria-disabled") === "true") return;
@@ -2839,3 +2861,4 @@ invoke("set_overlay", { on: state.overlayOn }).catch(() => {});
 refreshSaved();
 checkForUpdate().catch(() => {});
 render();
+syncMaximized();

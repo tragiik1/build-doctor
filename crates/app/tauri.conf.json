@@ -13,6 +13,7 @@
         "label": "main",
         "visible": false,
         "title": "Mirrorbound",
+        "decorations": false,
         "width": 1360,
         "height": 880,
         "minWidth": 1080,

@@ -1,7 +1,17 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main window and the in-game overlay may use Tauri's core APIs (events) and the app's own commands.",
-  "windows": ["main", "overlay"],
-  "permissions": ["core:default"]
+  "description": "The main window and the in-game overlay may use Tauri's core APIs (events) and the app's own commands; the main window draws its own title bar, so it may minimise, maximise, close and drag itself.",
+  "windows": [
+    "main",
+    "overlay"
+  ],
+  "permissions": [
+    "core:default",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close",
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize"
+  ]
 }

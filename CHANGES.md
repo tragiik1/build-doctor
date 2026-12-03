@@ -3,6 +3,22 @@
 Running log so any session can pick up where the last stopped.
 Newest first.
 
+## 2026-12-03: No system title bar
+
+**Asked:** remove the Windows title bar (it repeated the name, did not
+match and was not black); keep minimise, maximise and close, matching.
+
+- The window has no system title bar. The app's own top bar takes its
+  place: drag it to move the window; minimise, maximise (restore when
+  maximised) and close sit at its right, in the app's colours, with close
+  turning red on hover as in Windows. Close still follows Settings →
+  Close to tray.
+- The saved window state no longer restores the old title bar.
+
+**Checked:** under a window manager: maximise and restore change the
+window size and swap the icon, the bar drags the window, close keeps the
+app in the tray; UI tests, DOM diff browser test, clippy.
+
 ## 2026-12-03: Black, and page names in the sidebar
 
 **Asked:** names next to the sidebar icons again, now that there are fewer
