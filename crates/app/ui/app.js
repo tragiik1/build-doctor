@@ -5,6 +5,7 @@ import { esc, fmt, pct, signed, pointChange, tone, sameSet, oneLine, duration, d
 import { morphChildren } from "./lib/morph.js";
 import { markdown } from "./lib/markdown.js";
 import { compareWithGame } from "./lib/compare.js";
+import { icon } from "./lib/icons.js";
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -828,13 +829,12 @@ function renderStart() {
       </div>
       <div class="saved">${rows || `<p class="saved-none muted">No build matches “${esc(state.homeFilter)}”.</p>`}</div>
       ${!query && !state.homeAll && matching.length > HOME_ROWS ? `<button class="link home-more" data-action="home-all">Show all ${matching.length}</button>` : ""}
-      ${found ? `<p class="faint home-note" title="${esc(found)}">Builds you save in Path of Building appear here on their own, and open as last saved.</p>` : ""}
     </section>` : `
     <section class="home-section">
       <h2>Your builds</h2>
       <div class="home-empty">
-        <p>Builds you save in Path of Building appear here on their own. Nothing to paste.</p>
-        <p class="muted">${found ? "Path of Building's builds folder is empty." : "Path of Building (PoE2) was not found in your Documents folder."} You can also open a build from a code or link below, or start with an example.</p>
+        <p>${found ? "No builds saved in Path of Building yet" : "Path of Building (PoE2) not found in Documents"}</p>
+        <p class="muted">Builds you save there show up here.</p>
         <div class="home-actions">
           <button class="btn" data-action="example" ${off}>Open an example build</button>
         </div>
@@ -854,18 +854,14 @@ function renderStart() {
           <li><strong>Your character on poe.ninja:</strong> open it and copy its Path of Building export.</li>
           <li><strong>A guide on maxroll, pobb.in or poe2db:</strong> copy the link to its Path of Building build.</li>
         </ul>
-        <p class="faint">Ctrl+V anywhere on this screen opens a copied code or link. A build opened from a code is kept in the list above.</p>
+        <p class="faint">Ctrl+V anywhere on this screen opens a copied code or link.</p>
       </details>
-      ${all.length ? `<p class="home-example muted">Just looking? <button class="link" data-action="example" ${off}>Open an example build</button></p>` : ""}
+      ${all.length ? `<p class="home-example"><button class="link" data-action="example" ${off}>Open an example build</button></p>` : ""}
     </section>`;
   const setup = `
-    <section class="home-hero">
-      <h1>Your first mirror, measured</h1>
-      <p>Mirrorbound measures what makes you money and what your build really does. Every number is calculated, never guessed.</p>
-    </section>
-    <section class="home-section">
-      <h2>One-time setup</h2>
-      <p class="muted">Mirrorbound calculates every number with Path of Building ${esc(e?.pinned ?? "")}. It downloads it once (about 50 MB, every file checked) into its own folder; your own Path of Building is left alone.</p>
+    <section class="home-section home-setup">
+      <h2>Set up</h2>
+      <p class="muted">Path of Building ${esc(e?.pinned ?? "")} · about 50 MB · kept apart from your own copy</p>
       ${state.settings?.shortcutsSupported ? `<div class="setup-choices">
         ${setupChoice("startMenu", "Add to the Start menu")}
         ${setupChoice("desktop", "Add a desktop shortcut")}
@@ -875,38 +871,24 @@ function renderStart() {
         <button class="btn primary" data-action="install" ${busy || !e ? 'aria-disabled="true"' : ""}>Install Path of Building ${esc(e?.pinned ?? "")}</button>
       </div>
     </section>`;
+  const tools = TOOLS().filter(([id]) => id !== "overlay" && (ready || id !== "ask"));
   const market = `
     <section class="home-section">
-      <h2>Without a build</h2>
-      <div class="home-links">
-        <button class="home-link" data-view="profit">
-          <span><strong>Profit</strong><span class="muted">What earns you the most, measured in divines an hour from your own sessions, crafts and flips.</span></span>
-          <span class="home-link-go">Open</span>
-        </button>
-        <button class="home-link" data-view="campaign">
-          <span><strong>Campaign</strong><span class="muted">A speedrun route through the acts on the overlay, one step at a time, with every permanent bonus.</span></span>
-          <span class="home-link-go">Open</span>
-        </button>
-        <button class="home-link" data-view="market">
-          <span><strong>Market timing</strong><span class="muted">What to sell, hold and buy on each day of a league, from every past league's trades.</span></span>
-          <span class="home-link-go">Open</span>
-        </button>
-        ${ready ? `<button class="home-link" data-view="ask">
-          <span><strong>Ask the coach</strong><span class="muted">Items, gems, mechanics and the market, answered from Path of Building's data and cited sources.</span></span>
-          <span class="home-link-go">Open</span>
-        </button>` : ""}
+      <h2>Tools</h2>
+      <div class="home-tools">
+        ${tools.map(([id, label, note]) => `<button class="home-tool" data-view="${id}">${icon(id)}<span>${label}</span>${note ? `<small>${esc(note)}</small>` : ""}</button>`).join("")}
       </div>
     </section>`;
   return `
     <div class="home" data-key="home">
       <header class="home-head">
         <div class="wordmark">${MARK}Mirrorbound</div>
-        <span class="home-head-right"><span class="faint">${state.app ? versionLabel() : ""}${ready ? ` · Path of Building ${esc(e.installed)}` : ""}</span>${ready ? `<button class="link" data-view="settings">Settings</button>` : ""}</span>
+        <span class="home-head-right">${ready ? `<button class="icon-btn" data-view="settings" title="Settings · Ctrl+," aria-label="Settings">${icon("settings")}</button>` : ""}</span>
       </header>
       <div class="home-body">
         ${state.update ? `<div class="home-update">${renderUpdate()}</div>` : ""}
         ${ready && shortcutOffer() ? `<div class="offer">
-          <span><strong>Add Mirrorbound to the Start menu?</strong><span class="muted">Then press Windows and type its name to open it. More choices in Settings.</span></span>
+          <span><strong>Add Mirrorbound to the Start menu?</strong></span>
           <span class="offer-actions"><button class="btn small primary" data-action="offer-add">Add</button><button class="link" data-action="offer-skip">Not now</button></span>
         </div>` : ""}
         ${state.profit.report?.active ? `<button class="home-link session-banner" data-view="profit">
@@ -932,6 +914,32 @@ function renderBusy() {
     </div>`;
 }
 
+// The pages that need no build, in the sidebar's order.
+const TOOLS = () => [
+  ["profit", "Profit", profitNote()],
+  ["campaign", "Campaign", campaignNote()],
+  ["ask", "Ask the coach", state.ask.working ? "…" : ""],
+  ["market", "Market timing", ""],
+  ["overlay", "In-game overlay", state.overlayOn ? "" : "off"],
+];
+
+// Ctrl+1 to Ctrl+9 go to the sidebar's pages, top to bottom.
+function navItems(items, before = 0) {
+  return items.map(([id, label, note], i) => {
+    const key = before + i + 1;
+    return `<button class="${state.view === id ? "active" : ""}" data-view="${id}"${key <= 9 ? ` title="Ctrl+${key}"` : ""}>${icon(id)}<span>${label}</span><small>${esc(note)}</small></button>`;
+  }).join("");
+}
+
+function railFoot() {
+  return `<div class="rail-foot">
+        ${renderUpdate()}
+        <div class="rail-foot-row">
+          <button class="icon-btn ${state.view === "settings" ? "active" : ""}" data-view="settings" title="Settings · Ctrl+," aria-label="Settings">${icon("settings")}</button>
+        </div>
+      </div>`;
+}
+
 function renderRail() {
   if (!state.overview) {
     return `
@@ -943,41 +951,23 @@ function renderRail() {
       </div>
       <nav class="nav">
         <span class="nav-mark" data-measured aria-hidden="true"></span>
-        <button class="${state.view === "profit" ? "active" : ""}" data-view="profit" title="What earns you the most, in divines an hour · Ctrl+1"><span>Profit</span><small>${profitNote()}</small></button>
-        <button class="${state.view === "campaign" ? "active" : ""}" data-view="campaign" title="A route through the acts on the overlay · Ctrl+2"><span>Campaign</span><small>${campaignNote()}</small></button>
-        <button class="${state.view === "ask" ? "active" : ""}" data-view="ask" title="Questions about items, gems, mechanics and the market · Ctrl+3"><span>Ask the coach</span><small>${state.ask.working ? "…" : ""}</small></button>
-        <button class="${state.view === "market" ? "active" : ""}" data-view="market" title="What to sell, hold and buy on each day of a league · Ctrl+4"><span>Market timing</span><small></small></button>
-        <button class="${state.view === "overlay" ? "active" : ""}" data-view="overlay" title="Item checks and your build over the game · Ctrl+5"><span>In-game overlay</span><small>${state.overlayOn ? "" : "off"}</small></button>
-        <button class="${state.view === "settings" ? "active" : ""}" data-view="settings" title="Shortcuts, the tray and your data folder · Ctrl+6"><span>Settings</span><small></small></button>
+        ${navItems(TOOLS())}
       </nav>
-      <div class="rail-foot">
-        ${renderUpdate()}
-        <span class="engine">${versionLabel()}</span>
-      </div>
+      ${railFoot()}
     </aside>`;
   }
   const b = state.overview.build;
   const conditions = state.overview.assumptions.filter((a) => a.kind === "condition").length;
   const findings = state.diagnosis?.status === "done" ? state.diagnosis.result.findings.filter((f) => f.severity !== "note").length : null;
   const build = [
-    ["brief", "Your build", "What to do, in order, and why", ""],
-    ["diagnosis", "Diagnosis", "Every finding, measured by Path of Building", findings ? `${findings}` : ""],
-    ["gear", "Gear upgrades", "What each stat is worth in a slot, and a trade search", ""],
-    ["item", "Check an item", "Whether an item is an upgrade, slot by slot", ""],
-    ["plan", "Passive tree plan", "Point-neutral respecs, step by step", state.plan ? `${state.plan.steps.length}` : ""],
-    ["realistic", "Realistic numbers", "Your numbers without assumed combat conditions", conditions ? `${conditions}` : ""],
-    ["stats", "Stats", "Every number Path of Building calculated", ""],
+    ["brief", "Your build", ""],
+    ["diagnosis", "Diagnosis", findings ? `${findings}` : ""],
+    ["gear", "Gear upgrades", ""],
+    ["item", "Check an item", ""],
+    ["plan", "Passive tree plan", state.plan ? `${state.plan.steps.length}` : ""],
+    ["realistic", "Realistic numbers", conditions ? `${conditions}` : ""],
+    ["stats", "Stats", ""],
   ];
-  const tools = [
-    ["profit", "Profit", "What earns you the most, in divines an hour", profitNote()],
-    ["campaign", "Campaign", "A route through the acts on the overlay", campaignNote()],
-    ["ask", "Ask the coach", "Questions answered with Path of Building and cited sources", state.ask.working ? "…" : ""],
-    ["market", "Market timing", "What to sell, hold and buy on each day of a league", ""],
-    ["overlay", "In-game overlay", "Item checks and your build over the game", state.overlayOn ? "" : "off"],
-    ["settings", "Settings", "Shortcuts, the tray and your data folder", ""],
-  ];
-  // Ctrl+1 to Ctrl+9 go to the pages in this order.
-  const navItems = (items, first) => items.map(([id, label, hint, note], i) => `<button class="${state.view === id ? "active" : ""}" data-view="${id}" title="${esc(hint)}${first + i <= 9 ? ` · Ctrl+${first + i}` : ""}"><span>${label}</span><small>${esc(note)}</small></button>`).join("");
   return `
     <aside class="rail">
       <div class="wordmark">${MARK}Mirrorbound</div>
@@ -994,15 +984,11 @@ function renderRail() {
       </div>
       <nav class="nav">
         <span class="nav-mark" data-measured aria-hidden="true"></span>
-        ${navItems(build, 1)}
+        ${navItems(build)}
         <div class="nav-group">Tools</div>
-        ${navItems(tools, build.length + 1)}
+        ${navItems(TOOLS(), build.length)}
       </nav>
-      <div class="rail-foot">
-        ${renderUpdate()}
-        <span class="engine">Path of Building ${esc(b.pobVersion)} · tree ${esc(b.treeVersion ?? "–")}</span>
-        <span class="engine">${versionLabel()}</span>
-      </div>
+      ${railFoot()}
     </aside>`;
 }
 
@@ -1058,7 +1044,6 @@ function renderBrief() {
   const head = `
     <div class="page-head"><div>
       <h1>Your build</h1>
-      <p>What to do, in order. Every number is Path of Building's.</p>
     </div></div>`;
   const b = state.brief;
   if (!b || b.status === "running") {
@@ -1207,7 +1192,6 @@ function renderCampaign() {
   const v = state.campaign.view;
   const head = `<div class="page-head"><div>
       <h1>Campaign</h1>
-      <p>A route through the acts on the overlay, one step at a time. A step ends when you enter the zone it leads to, or when you press Ctrl+Shift+N.</p>
     </div></div>`;
   if (!v) return head + loader("Reading the routes", "", "campaign-loading");
   return head + (v.run ? renderRun(v) : renderRoutes(v)) + `
@@ -1321,31 +1305,35 @@ function switchButton(on, action, kind = "") {
 }
 
 function settingRow(title, detail, control) {
-  return `<div class="overlay-row"><div><strong>${title}</strong><div class="muted">${detail}</div></div>${control}</div>`;
+  return `<div class="overlay-row"><div><strong>${title}</strong>${detail ? `<div class="muted">${detail}</div>` : ""}</div>${control}</div>`;
 }
 
 function renderSettings() {
   const s = state.settings;
   const head = `<div class="page-head"><div>
       <h1>Settings</h1>
-      <p>How Mirrorbound sits on your PC.</p>
     </div></div>`;
   if (!s) return head + loader("Reading the settings", "", "settings-loading");
   const shortcuts = s.shortcutsSupported
-    ? settingRow("Start menu", "Press Windows and type Mirrorbound to open it.", switchButton(s.startMenu, "set-shortcut", "startMenu"))
-      + settingRow("Desktop shortcut", "An icon on your desktop.", switchButton(s.desktop, "set-shortcut", "desktop"))
-      + settingRow("Start with Windows", "Starts in the tray when you sign in, so the overlay is ready when you play.", switchButton(s.startWithWindows, "set-shortcut", "startWithWindows"))
-    : settingRow("Shortcuts", "Start menu, desktop and start-with-Windows shortcuts are made on Windows.", "");
+    ? settingRow("Start menu", "", switchButton(s.startMenu, "set-shortcut", "startMenu"))
+      + settingRow("Desktop shortcut", "", switchButton(s.desktop, "set-shortcut", "desktop"))
+      + settingRow("Start with Windows", "Opens in the tray", switchButton(s.startWithWindows, "set-shortcut", "startWithWindows"))
+    : settingRow("Start menu, desktop and start-up", "Windows only", "");
   return head + `
-    <div class="section-head"><h2>Windows</h2></div>
+    <div class="section-head"><h2>Shortcuts</h2></div>
     <div class="panel overlay-panel">${shortcuts}</div>
-    <div class="section-head"><h2>When you close the window</h2></div>
+    <div class="section-head"><h2>Tray</h2></div>
     <div class="panel overlay-panel">
-      ${settingRow("Keep running in the tray", "The overlay keeps working while the window is closed. Click the mirror in the taskbar's hidden icons to open it again; right-click it to quit.", switchButton(s.closeToTray, "set-tray"))}
+      ${settingRow("Close to tray", "The overlay keeps running. Right-click the tray icon to quit.", switchButton(s.closeToTray, "set-tray"))}
     </div>
-    <div class="section-head"><h2>Your data</h2></div>
+    <div class="section-head"><h2>Data</h2></div>
     <div class="panel overlay-panel">
-      ${settingRow("Data folder", `<span class="selectable">${esc(s.dataFolder)}</span><br>Path of Building, your journal, kept builds and settings. Move or back up this folder to keep them.`, `<button class="btn small" data-action="open-data">Open</button>`)}
+      ${settingRow("Data folder", `<span class="selectable">${esc(s.dataFolder)}</span>`, `<button class="btn small" data-action="open-data">${icon("folder")}Open</button>`)}
+    </div>
+    <div class="section-head"><h2>About</h2></div>
+    <div class="panel overlay-panel">
+      ${settingRow("Mirrorbound", `<span class="selectable">${esc(state.app?.version ?? "")}</span>`, "")}
+      ${settingRow("Path of Building", `<span class="selectable">${esc(state.engine?.installed ?? "not installed")}${state.overview ? ` · passive tree ${esc(state.overview.build.treeVersion ?? "–")}` : ""}</span>`, "")}
     </div>`;
 }
 
@@ -1505,7 +1493,6 @@ function renderProfit() {
   const r = p.report;
   const head = `<div class="page-head"><div>
       <h1>Profit</h1>
-      <p>What makes you money, measured. Start a session when you play, end it with what you own, and the journal ranks everything you try by divines an hour.</p>
     </div></div>`;
   const error = p.error ? `<div class="error">${esc(p.error)}</div>` : "";
   if (!r) return head + error + loader("Opening the journal", "", "profit-loading");
@@ -1673,7 +1660,6 @@ function renderOverlay() {
   return `
     <div class="page-head"><div>
       <h1>In-game overlay</h1>
-      <p>Item checks and your build card over Path of Exile 2.</p>
     </div></div>
     ${takenNote}
     <div class="panel overlay-panel">
@@ -1736,7 +1722,6 @@ function renderMarket() {
   const head = `
     <div class="page-head"><div>
       <h1>Market timing</h1>
-      <p>What to sell and keep on each day of a league, from every past league's trades.</p>
     </div>
     <div class="seg">
       <button class="${m.mode === "now" ? "on" : ""}" data-market-mode="now">League now</button>
@@ -1871,7 +1856,6 @@ function renderAsk() {
   const head = `
     <div class="page-head"><div>
       <h1>Ask the coach</h1>
-      <p>Answers tested in Path of Building, with sources. Numbers it cannot back up are marked.</p>
     </div>${st?.key ? renderModelPicker() : ""}</div>`;
   if (!st) return `<div class="ask-page">${head}</div>`;
   if (!st.key) return `<div class="ask-page">${head}${renderKeySetup()}</div>`;
@@ -1908,7 +1892,7 @@ function renderModelPicker() {
 function renderKeySetup() {
   return `<div class="panel setup"><div class="panel-body">
     <h2>Set up the coach</h2>
-    <p class="muted">The coach is Claude, Anthropic's AI. It runs on your own Anthropic API key, so questions are billed to your Anthropic account, and each answer shows what it cost.</p>
+    <p class="muted">Runs on your own Anthropic API key. Each answer shows what it cost.</p>
     <ol class="how">
       <li>Sign in to the Anthropic Console and add credit under Billing.</li>
       <li>Create an API key under API keys and copy it.</li>
@@ -1987,7 +1971,6 @@ function renderDiagnosisPage() {
   return `
     <div class="page-head"><div>
       <h1>Diagnosis</h1>
-      <p>Every problem Path of Building finds, with what each fix is worth.</p>
     </div></div>
     ${verdict}${outdated}
     <div class="tiles">
@@ -2037,7 +2020,6 @@ function renderStats() {
   return `
     <div class="page-head"><div>
       <h1>Stats</h1>
-      <p>Every number Path of Building calculated, and what they assume.</p>
     </div></div>
     <div class="grid cols-2">
       <div class="panel">
@@ -2091,7 +2073,7 @@ function renderAudit() {
   return `<div class="panel">
     <div class="panel-head"><h2>Check the maths</h2><span class="meta">fixes, skill levels, conditions</span></div>
     <div class="panel-body">
-      <p class="muted compare-intro">Mirrorbound works its what-ifs out quickly in memory. This redoes each one the slow way: the change written into a copy of the build file, loaded into a fresh Path of Building, every number compared exactly.</p>
+      <p class="muted compare-intro">Each what-if written into a copy of the build and loaded in a fresh Path of Building. Every number must match.</p>
       ${body}
     </div>
   </div>`;
@@ -2112,7 +2094,7 @@ function renderGameCompare(o) {
   return `<div class="panel">
     <div class="panel-head"><h2>Compare with the game</h2><span class="meta">${status}</span></div>
     <div class="panel-body">
-      <p class="muted compare-intro">Open your character panel in game (C) and type its numbers. Matching numbers mean every number here is about your character.</p>
+      <p class="muted compare-intro">Type the numbers from your character panel in game (C).</p>
       <table class="kv compare">
         <tr class="head"><td></td><td>Path of Building</td><td>In game</td><td></td></tr>
         ${c.rows.map((r) => `<tr><td class="muted">${esc(r.label)}</td><td>${fmt(r.pob)}${unit(r.stat)}</td><td><input class="input" id="game-${r.stat}" value="${esc(state.game[r.stat] ?? "")}" inputmode="decimal" autocomplete="off" aria-label="${esc(r.label)} in game"></td><td class="result">${result(r)}</td></tr>`).join("")}
@@ -2142,7 +2124,6 @@ function renderGear() {
   const head = `
     <div class="page-head"><div>
       <h1>Gear upgrades</h1>
-      <p>Pick a slot to see what each stat is worth there, and get a trade search ranked by it.</p>
     </div></div>`;
   if (!g) return head + (state.gearLoading ? loader("Reading your gear", "Path of Building lists what each slot wears.") : "");
 
@@ -2209,7 +2190,6 @@ function renderItem() {
   const head = `
     <div class="page-head"><div>
       <h1>Check an item</h1>
-      <p>Copy an item in game with Ctrl+C and paste it: Path of Building tries it in every slot it fits.</p>
     </div></div>
     <div class="panel" style="margin-bottom:16px"><div class="panel-body" style="padding-top:14px">
       <textarea class="paste item-paste" id="item-paste" spellcheck="false" placeholder="Paste an item here" ${state.busy ? "disabled" : ""}>${esc(state.itemText)}</textarea>
@@ -2278,7 +2258,7 @@ function renderLevels(levels) {
   return `<div class="panel levels">
     <div class="panel-head"><h2>One more skill level</h2><span class="meta">each measured by Path of Building</span></div>
     <div class="panel-body">
-      <p class="muted intro">What +1 level of each kind of skill does to your damage. It is why gear with “+ to Level of all … Skills” can be worth so much: check such an item under Check an item for its exact value.</p>
+      <p class="muted intro">Damage from +1 to the level of each kind of skill.</p>
       <table class="data level-table">
         <tr><th>Mod</th><th>${esc(levels[0].damage.label)}</th></tr>${levels.map((l) => `
         <tr><td>${esc(l.line)}${l.newWarnings.length ? `<div class="level-warning">Path of Building warns: ${l.newWarnings.map(esc).join(" · ")}</div>` : ""}</td>
@@ -2329,7 +2309,6 @@ function renderRealistic() {
   const head = `
     <div class="page-head"><div>
       <h1>Realistic numbers</h1>
-      <p>Your numbers assume combat conditions, such as an enemy being shocked. Tick the ones you really keep up in a boss fight.</p>
     </div>
     ${!r || stale ? `<button class="btn primary" data-action="realistic" ${state.busy || !conditions.length ? 'aria-disabled="true"' : ""}>${r ? "Update with your ticks" : "Calculate"}</button>` : ""}</div>`;
   if (!conditions.length) return head + `<div class="panel empty">This build assumes no combat conditions, so its numbers already are the realistic ones.</div>`;
@@ -2405,7 +2384,6 @@ function renderPlan() {
   const head = `
     <div class="page-head"><div>
       <h1>Passive tree plan</h1>
-      <p>The best passive swaps for your build, step by step, at the same point count.</p>
     </div></div>
     <div class="panel toolbar-panel"><div class="toolbar">
       <span class="field-label">Goal</span>
@@ -2661,12 +2639,20 @@ document.addEventListener("change", (event) => {
 });
 
 document.addEventListener("keydown", (event) => {
+  // Ctrl+, : Settings, from anywhere once Path of Building is set up.
+  if ((event.ctrlKey || event.metaKey) && event.key === "," && state.engine?.installed && !state.busy) {
+    event.preventDefault();
+    state.view = "settings";
+    state.error = null;
+    render();
+    return;
+  }
   // Ctrl+1 to Ctrl+9: the sidebar's pages, top to bottom.
   if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && /^[1-9]$/.test(event.key)) {
     const index = Number(event.key) - 1;
     const page = document.querySelectorAll(".rail .nav button[data-view]")[index];
     // The home screen has no sidebar: its tools, in the sidebar's order.
-    const home = !document.querySelector(".rail") && ["profit", "campaign", "ask", "market", "overlay", "settings"][index];
+    const home = !document.querySelector(".rail") && TOOLS().map(([id]) => id)[index];
     if (page) {
       event.preventDefault();
       page.click();

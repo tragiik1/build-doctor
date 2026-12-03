@@ -91,13 +91,17 @@ input, textarea, button, select { font: inherit; color: inherit; }
 .nav { position: relative; display: flex; flex-direction: column; gap: 2px; }
 .nav button {
   all: unset; cursor: pointer; position: relative;
-  display: flex; justify-content: space-between; align-items: baseline;
+  display: flex; align-items: center; gap: 10px;
   padding: 7px 12px; border-radius: 6px;
   color: var(--text-2);
   transition: color 160ms, background 160ms;
 }
 .nav button:hover { color: var(--text); background: rgba(255, 255, 255, 0.025); }
 .nav button.active { color: var(--text); background: var(--surface-3); }
+.nav button span { flex: 1; }
+.nav button .icon { width: 16px; height: 16px; color: var(--text-3); transition: color 160ms; }
+.nav button:hover .icon { color: var(--text-2); }
+.nav button.active .icon { color: var(--accent); }
 .nav button small { color: var(--text-3); font-size: 11.5px; }
 .nav button.active small { color: var(--accent); }
 /* One marker that slides to the open page. */
@@ -110,7 +114,21 @@ input, textarea, button, select { font: inherit; color: inherit; }
 .nav-group { color: var(--text-3); font-size: 11.5px; padding: 20px 12px 6px; }
 
 .rail-foot { margin-top: auto; display: flex; flex-direction: column; gap: 8px; padding: 0 8px; }
-.rail-foot .engine { color: var(--text-3); font-size: 11.5px; }
+.rail-foot .engine { color: var(--text-3); font-size: 11.5px; line-height: 1.6; }
+.rail-foot-row { display: flex; align-items: center; gap: 8px; margin-left: 4px; }
+
+/* A square button holding one icon: Settings. */
+.icon { width: 16px; height: 16px; flex: none; display: block; }
+.icon-btn {
+  all: unset; cursor: pointer; flex: none; display: grid; place-items: center;
+  width: 30px; height: 30px; border-radius: 6px; color: var(--text-3);
+  transition: color 140ms, background 140ms;
+}
+.icon-btn .icon { width: 17px; height: 17px; transition: transform 300ms var(--ease); }
+.icon-btn:hover { color: var(--text); background: var(--surface-2); }
+.icon-btn:hover .icon { transform: rotate(45deg); }
+.icon-btn.active { color: var(--accent); background: var(--surface-3); }
+.btn .icon { width: 14px; height: 14px; display: inline-block; vertical-align: -2px; margin-right: 6px; }
 
 .link { all: unset; cursor: pointer; color: var(--text-2); font-size: 12.5px; transition: color 140ms; }
 .link:hover { color: var(--text); }
@@ -553,9 +571,8 @@ textarea.paste.ask-input { height: auto; min-height: 64px; font: 13.5px/1.5 var(
 .home-head .wordmark .mark { width: 28px; height: 28px; }
 .home-body { max-width: 680px; margin: 20px auto 64px; padding: 0 24px; }
 .home-section { margin-bottom: 40px; }
-.home-hero { margin: 24px 0 44px; }
-.home-hero h1 { font: 600 28px/1.2 var(--font-display); letter-spacing: -0.015em; margin: 0 0 10px; color: var(--text); }
-.home-hero p { margin: 0; font-size: 14.5px; line-height: 1.65; color: var(--text-2); max-width: 560px; }
+.home-setup { margin-top: 32px; }
+.home-setup > p { margin: 0; }
 .home-section h2, .home-section-head h2 { font: 600 15px/1.3 var(--font-display); margin: 0 0 14px; color: var(--text); }
 
 .home-section-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 14px; }
@@ -614,6 +631,17 @@ input.paste:disabled { opacity: 0.5; }
 .where-from strong { color: var(--text); font-weight: 600; }
 .where-from p { margin: 6px 0 0; font-size: 12.5px; }
 
+.home-tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.home-tool {
+  all: unset; cursor: pointer; box-sizing: border-box; position: relative;
+  display: flex; flex-direction: column; gap: 12px; padding: 14px 14px 12px;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface);
+  color: var(--text); font-weight: 600;
+  transition: border-color 160ms, background 160ms;
+}
+.home-tool .icon { width: 20px; height: 20px; color: var(--accent); }
+.home-tool small { position: absolute; top: 14px; right: 14px; color: var(--text-3); font-weight: 400; font-size: 11.5px; }
+.home-tool:hover { border-color: var(--border-strong); background: var(--surface-2); }
 .home-links { display: flex; flex-direction: column; gap: 10px; }
 .home-link {
   all: unset; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 16px;

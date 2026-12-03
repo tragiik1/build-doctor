@@ -1,8 +1,5 @@
 # <img src="crates/app/icons/128x128.png" alt="" height="40" align="top"> Mirrorbound
 
-**What makes you money in Path of Exile 2, and what your build really does.**
-Every number comes from Path of Building's own calculation code. Nothing is guessed.
-
 [**Download for Windows**](https://github.com/tragiik1/mirrorbound/releases/latest/download/Mirrorbound.zip) · [Releases](https://github.com/tragiik1/mirrorbound/releases) · [Changes](CHANGES.md)
 
 ## Make money

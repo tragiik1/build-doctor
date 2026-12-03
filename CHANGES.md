@@ -3,6 +3,25 @@
 Running log so any session can pick up where the last stopped.
 Newest first.
 
+## 2026-12-03: Streamlined: icons, a Settings gear, no taglines
+
+**Asked:** a more streamlined app, a settings icon and high-quality icons,
+and every AI tagline gone for good ("How Mirrorbound sits on your PC").
+
+- **Taglines removed:** the line under every page title (14 pages), the
+  home screen's slogan, the descriptions on the home screen's tools and the
+  sidebar's hover text. Long intros on Stats, the coach and skill levels cut
+  to one plain line. The README's slogan too.
+- **Icons:** Lucide's line icons (ISC licence) beside every page in the
+  sidebar, tinted gold on the open page, and on the home screen's tools.
+- **Settings is a gear:** bottom of the sidebar and top right of the home
+  screen, or Ctrl+, from anywhere. Settings is down to plain labels in
+  Shortcuts, Tray, Data and About; version numbers moved from the sidebar
+  and home header into About.
+- **Rule written down:** `CLAUDE.md` now holds the writing rules (no
+  taglines, labels say what a thing is, Lucide icons only) so no later
+  change brings them back.
+
 ## 2026-12-03: Campaign route: Act 1 on the overlay
 
 **Asked:** a live split of GuyThatDies' "Act 1 in 30 minutes" guide so the
