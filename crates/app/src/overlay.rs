@@ -12,6 +12,8 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 use crate::AppState;
 
 pub const LABEL: &str = "overlay";
+/// The campaign run card's own window, at the left of the screen.
+pub const ROUTE_LABEL: &str = "overlay-route";
 /// Shows or hides the build card (and dismisses an item card).
 pub const HOTKEY: &str = "CommandOrControl+Shift+D";
 /// Puts the build's stash and vendor search on the clipboard, to paste.
@@ -24,22 +26,56 @@ const HEIGHT: f64 = 720.0;
 const RIGHT: f64 = 24.0;
 const TOP: f64 = 300.0;
 
-/// Opens the overlay window on the primary monitor. It is always shown and
-/// draws nothing until there is something to show, so it never has to be
-/// shown again (showing a window can take focus from the game).
+/// The run card's window: at the left edge, its foot at this share of the
+/// screen's height, which is above the game's chat and on the empty wall
+/// most scenes have there. The card sits at the foot and grows upward.
+const ROUTE_HEIGHT: f64 = 320.0;
+const ROUTE_LEFT: f64 = 24.0;
+const ROUTE_FOOT: f64 = 0.62;
+
+/// Opens the overlay windows on the primary monitor: the item and build
+/// cards at the right, the campaign run card at the left. They are always
+/// shown and draw nothing until there is something to show, so they never
+/// have to be shown again (showing a window can take focus from the game).
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
-    let (x, y) = match app.primary_monitor()? {
-        Some(m) => {
-            let scale = m.scale_factor();
-            let size = m.size().to_logical::<f64>(scale);
-            let origin = m.position().to_logical::<f64>(scale);
-            (origin.x + size.width - WIDTH - RIGHT, origin.y + TOP)
-        }
+    let screen = app.primary_monitor()?.map(|m| {
+        let scale = m.scale_factor();
+        let size = m.size().to_logical::<f64>(scale);
+        let origin = m.position().to_logical::<f64>(scale);
+        (origin.x, origin.y, size.width, size.height)
+    });
+    let (x, y) = match screen {
+        Some((left, top, width, _)) => (left + width - WIDTH - RIGHT, top + TOP),
         None => (0.0, TOP),
     };
-    let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("overlay.html".into()))
+    open(app, LABEL, "overlay.html", (WIDTH, HEIGHT), (x, y))?;
+    let (x, y) = match screen {
+        Some((left, top, _, height)) => (
+            left + ROUTE_LEFT,
+            top + (height * ROUTE_FOOT - ROUTE_HEIGHT).max(0.0),
+        ),
+        None => (ROUTE_LEFT, 0.0),
+    };
+    open(
+        app,
+        ROUTE_LABEL,
+        "route.html",
+        (WIDTH, ROUTE_HEIGHT),
+        (x, y),
+    )
+}
+
+/// One click-through overlay window that never takes focus.
+fn open(
+    app: &AppHandle,
+    label: &str,
+    page: &str,
+    (width, height): (f64, f64),
+    (x, y): (f64, f64),
+) -> tauri::Result<()> {
+    let window = WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into()))
         .title("Mirrorbound overlay")
-        .inner_size(WIDTH, HEIGHT)
+        .inner_size(width, height)
         .position(x, y)
         .transparent(true)
         .decorations(false)

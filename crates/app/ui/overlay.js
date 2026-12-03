@@ -194,9 +194,12 @@ function routeCard() {
   </div>`;
 }
 
+const ROUTE_ONLY = document.documentElement.dataset.part === "route";
+
 function render() {
   const next = document.createElement("template");
-  next.innerHTML = routeCard() + searchCard() + itemCard() + buildCard();
+  // The run card has a window of its own, at the left of the screen.
+  next.innerHTML = ROUTE_ONLY ? routeCard() : searchCard() + itemCard() + buildCard();
   morphChildren(document.getElementById("overlay"), next.content);
 }
 

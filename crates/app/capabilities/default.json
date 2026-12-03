@@ -4,7 +4,8 @@
   "description": "The main window and the in-game overlay may use Tauri's core APIs (events) and the app's own commands; the main window draws its own title bar, so it may minimise, maximise, close and drag itself.",
   "windows": [
     "main",
-    "overlay"
+    "overlay",
+    "overlay-route"
   ],
   "permissions": [
     "core:default",

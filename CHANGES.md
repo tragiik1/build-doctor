@@ -3,6 +3,20 @@
 Running log so any session can pick up where the last stopped.
 Newest first.
 
+## 2026-12-03: The run card moves to the left
+
+**Asked:** move the campaign overlay off the quest tracker and minimap, to
+an empty spot.
+
+- The run card has a small window of its own at the left edge of the
+  screen, its foot at 62% of the screen's height: above the chat, on the
+  empty wall most scenes have there. It grows upward when a missed bonus
+  shows. Item verdicts and the build card stay at the right.
+
+**Checked:** on screen: the run card's window sits at the left edge with
+the card at its foot; the right-hand overlay stays empty until an item
+or the build card shows; clippy and UI tests.
+
 ## 2026-12-03: Mouse side buttons for campaign steps
 
 **Asked:** use the mouse buttons for the campaign's next step.

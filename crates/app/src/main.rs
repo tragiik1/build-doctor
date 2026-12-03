@@ -1167,7 +1167,7 @@ fn main() {
         // at start (not when the app was quit from the tray, window hidden).
         .plugin(
             tauri_plugin_window_state::Builder::default()
-                .with_denylist(&[overlay::LABEL])
+                .with_denylist(&[overlay::LABEL, overlay::ROUTE_LABEL])
                 .with_state_flags(
                     tauri_plugin_window_state::StateFlags::all()
                         & !tauri_plugin_window_state::StateFlags::VISIBLE
