@@ -71,3 +71,15 @@ test("typed amounts read the way people write them", () => {
   assert.equal(parseAmount("0"), 0);
   for (const bad of ["", " ", "abc", "1,2,3", "1..5", "5 div", null, undefined]) assert.equal(parseAmount(bad), null, String(bad));
 });
+
+import { clock, clockDelta } from "../lib/format.js";
+
+test("run times read like a split timer", () => {
+  assert.equal(clock(0), "0:00");
+  assert.equal(clock(247), "4:07");
+  assert.equal(clock(1721), "28:41");
+  assert.equal(clock(3725), "1:02:05");
+  assert.equal(clockDelta(-31), "−0:31");
+  assert.equal(clockDelta(64), "+1:04");
+  assert.equal(clockDelta(0), "+0:00");
+});

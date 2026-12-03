@@ -1,7 +1,7 @@
 // Mirrorbound interface. Every number shown comes from the Rust side, which
 // gets it from Path of Building; this file only lays it out.
 
-import { esc, fmt, pct, signed, pointChange, tone, sameSet, oneLine, duration, divines, parseAmount } from "./lib/format.js";
+import { esc, fmt, pct, signed, pointChange, tone, sameSet, oneLine, duration, divines, parseAmount, clock, clockDelta } from "./lib/format.js";
 import { morphChildren } from "./lib/morph.js";
 import { markdown } from "./lib/markdown.js";
 import { compareWithGame } from "./lib/compare.js";
@@ -29,6 +29,7 @@ const state = {
   steps: 5,
   maxLoss: 0,            // % of the other side the plan may give up; null = any
   plan: null,
+  campaign: { view: null, at: 0, draft: "", working: false },  // route::View and the route being written
   settings: null,          // settings::View: shortcuts, the tray, the data folder
   setup: { startMenu: true, desktop: false, startWithWindows: false },  // chosen on first setup
   audit: null,            // the maths check: { working } or { result } or { error }
@@ -723,7 +724,7 @@ function phaseShare(phase) {
 
 function render() {
   const root = document.getElementById("app");
-  const home = !state.overview && !["profit", "market", "ask", "overlay", "settings"].includes(state.view);
+  const home = !state.overview && !["profit", "campaign", "market", "ask", "overlay", "settings"].includes(state.view);
   const html = home
     ? renderStart()
     : `<div class="shell" data-key="shell">${renderRail()}<main class="main"><div class="page" data-key="${esc(state.view)}-${state.loadSeq}">${renderView()}</div></main></div>`;
@@ -731,6 +732,7 @@ function render() {
   next.innerHTML = html;
   morphChildren(root, next.content);
   placeIndicator();
+  followRunStep();
 }
 
 // The gold marker beside the open page slides to it.
@@ -881,6 +883,10 @@ function renderStart() {
           <span><strong>Profit</strong><span class="muted">What earns you the most, measured in divines an hour from your own sessions, crafts and flips.</span></span>
           <span class="home-link-go">Open</span>
         </button>
+        <button class="home-link" data-view="campaign">
+          <span><strong>Campaign</strong><span class="muted">A speedrun route through the acts on the overlay, one step at a time, with every permanent bonus.</span></span>
+          <span class="home-link-go">Open</span>
+        </button>
         <button class="home-link" data-view="market">
           <span><strong>Market timing</strong><span class="muted">What to sell, hold and buy on each day of a league, from every past league's trades.</span></span>
           <span class="home-link-go">Open</span>
@@ -938,10 +944,11 @@ function renderRail() {
       <nav class="nav">
         <span class="nav-mark" data-measured aria-hidden="true"></span>
         <button class="${state.view === "profit" ? "active" : ""}" data-view="profit" title="What earns you the most, in divines an hour · Ctrl+1"><span>Profit</span><small>${profitNote()}</small></button>
-        <button class="${state.view === "ask" ? "active" : ""}" data-view="ask" title="Questions about items, gems, mechanics and the market · Ctrl+2"><span>Ask the coach</span><small>${state.ask.working ? "…" : ""}</small></button>
-        <button class="${state.view === "market" ? "active" : ""}" data-view="market" title="What to sell, hold and buy on each day of a league · Ctrl+3"><span>Market timing</span><small></small></button>
-        <button class="${state.view === "overlay" ? "active" : ""}" data-view="overlay" title="Item checks and your build over the game · Ctrl+4"><span>In-game overlay</span><small>${state.overlayOn ? "" : "off"}</small></button>
-        <button class="${state.view === "settings" ? "active" : ""}" data-view="settings" title="Shortcuts, the tray and your data folder · Ctrl+5"><span>Settings</span><small></small></button>
+        <button class="${state.view === "campaign" ? "active" : ""}" data-view="campaign" title="A route through the acts on the overlay · Ctrl+2"><span>Campaign</span><small>${campaignNote()}</small></button>
+        <button class="${state.view === "ask" ? "active" : ""}" data-view="ask" title="Questions about items, gems, mechanics and the market · Ctrl+3"><span>Ask the coach</span><small>${state.ask.working ? "…" : ""}</small></button>
+        <button class="${state.view === "market" ? "active" : ""}" data-view="market" title="What to sell, hold and buy on each day of a league · Ctrl+4"><span>Market timing</span><small></small></button>
+        <button class="${state.view === "overlay" ? "active" : ""}" data-view="overlay" title="Item checks and your build over the game · Ctrl+5"><span>In-game overlay</span><small>${state.overlayOn ? "" : "off"}</small></button>
+        <button class="${state.view === "settings" ? "active" : ""}" data-view="settings" title="Shortcuts, the tray and your data folder · Ctrl+6"><span>Settings</span><small></small></button>
       </nav>
       <div class="rail-foot">
         ${renderUpdate()}
@@ -963,6 +970,7 @@ function renderRail() {
   ];
   const tools = [
     ["profit", "Profit", "What earns you the most, in divines an hour", profitNote()],
+    ["campaign", "Campaign", "A route through the acts on the overlay", campaignNote()],
     ["ask", "Ask the coach", "Questions answered with Path of Building and cited sources", state.ask.working ? "…" : ""],
     ["market", "Market timing", "What to sell, hold and buy on each day of a league", ""],
     ["overlay", "In-game overlay", "Item checks and your build over the game", state.overlayOn ? "" : "off"],
@@ -998,7 +1006,7 @@ function renderRail() {
     </aside>`;
 }
 
-const PAGES = { settings: "Settings", profit: "Profit", brief: "Your build", ask: "Ask the coach", market: "Market timing", overlay: "In-game overlay", diagnosis: "Diagnosis", gear: "Gear upgrades", item: "Check an item", plan: "Passive tree plan", realistic: "Realistic numbers", stats: "Stats" };
+const PAGES = { campaign: "Campaign", settings: "Settings", profit: "Profit", brief: "Your build", ask: "Ask the coach", market: "Market timing", overlay: "In-game overlay", diagnosis: "Diagnosis", gear: "Gear upgrades", item: "Check an item", plan: "Passive tree plan", realistic: "Realistic numbers", stats: "Stats" };
 
 function renderView() {
   const here = !state.busy || state.busy.view === state.view;
@@ -1024,6 +1032,7 @@ function pageView(elsewhere, busy, error) {
   if (state.view === "market") return elsewhere + renderMarket() + error;
   if (state.view === "profit") return elsewhere + renderProfit() + error;
   if (state.view === "settings") return elsewhere + renderSettings() + error;
+  if (state.view === "campaign") return elsewhere + renderCampaign() + error;
   if (state.view === "overlay") return elsewhere + renderOverlay() + error;
   return elsewhere + renderDiagnosisPage() + error;
 }
@@ -1134,6 +1143,152 @@ function renderChanges() {
 }
 
 // The in-game overlay: what it does, how to use it, and its switch.
+// ---------------------------------------------------------------- campaign
+
+async function loadCampaign() {
+  try {
+    state.campaign.view = await invoke("route_view");
+    state.campaign.at = Date.now();
+  } catch (err) {
+    state.error = String(err);
+  }
+  render();
+}
+
+async function routeCall(command, args = {}) {
+  const c = state.campaign;
+  if (c.working) return null;
+  c.working = true;
+  state.error = null;
+  try {
+    c.view = await invoke(command, args);
+    c.at = Date.now();
+    return c.view;
+  } catch (err) {
+    state.error = String(err);
+    return null;
+  } finally {
+    c.working = false;
+    render();
+  }
+}
+
+// Keeps the current step in view on the Campaign page as the route moves.
+let followedStep = null;
+function followRunStep() {
+  const run = state.campaign.view?.run;
+  if (state.view !== "campaign" || !run) { followedStep = null; return; }
+  const key = `${run.route.id}:${run.index}`;
+  if (key === followedStep) return;
+  followedStep = key;
+  document.querySelector(".run-step.now")?.scrollIntoView({ block: "center", behavior: "smooth" });
+}
+
+function runElapsed(run) {
+  return run.finished ?? run.elapsed + Math.floor((Date.now() - state.campaign.at) / 1000);
+}
+
+// The sidebar's note: the run's clock.
+function campaignNote() {
+  const run = state.campaign.view?.run;
+  if (!run) return "";
+  return run.finished != null ? "done" : clock(runElapsed(run));
+}
+
+const ROUTE_FORMAT = `# Act 2 in 40 minutes
+source: Who it is from
+link: https://mobalytics.gg/...
+## Vastiri Outskirts
+Something to do in this zone
+Kill a boss | +10% Fire Resistance
+Head to the next zone -> Next Zone Name`;
+
+function renderCampaign() {
+  const v = state.campaign.view;
+  const head = `<div class="page-head"><div>
+      <h1>Campaign</h1>
+      <p>A route through the acts on the overlay, one step at a time. A step ends when you enter the zone it leads to, or when you press Ctrl+Shift+N.</p>
+    </div></div>`;
+  if (!v) return head + loader("Reading the routes", "", "campaign-loading");
+  return head + (v.run ? renderRun(v) : renderRoutes(v)) + `
+    <p class="note">${v.log
+      ? `Zones come from the game's log file, ${esc(v.log)}: read only, nothing touches the game.`
+      : `The game's log file was not found, so steps only end with Ctrl+Shift+N. Set it on Profit.`}</p>`;
+}
+
+function renderRoutes(v) {
+  const off = state.campaign.working ? 'aria-disabled="true"' : "";
+  const cards = v.routes.map((r) => `
+    <div class="route-card">
+      <div class="route-card-text">
+        <strong>${esc(r.name)}</strong>
+        <span class="muted">${r.steps} steps${r.source ? ` · ${r.link ? `<button class="link" data-open="${esc(r.link)}">${esc(r.source)}</button>` : esc(r.source)}` : ""}${r.best != null ? ` · best ${clock(r.best)}` : ""}</span>
+      </div>
+      <span class="route-card-actions">
+        ${r.bundled ? "" : `<button class="link" data-action="route-remove" data-id="${esc(r.id)}" ${off}>Remove</button>`}
+        <button class="btn primary small" data-action="route-start" data-id="${esc(r.id)}" ${off}>Start</button>
+      </span>
+    </div>`).join("");
+  return `
+    <div class="panel route-list">${cards}</div>
+    <div class="section-head"><h2>Add a route</h2><span class="meta">from any guide, in a few lines</span></div>
+    <div class="panel"><div class="panel-body">
+      <textarea class="paste route-draft" id="route-draft" spellcheck="false" placeholder="${esc(ROUTE_FORMAT)}">${esc(state.campaign.draft)}</textarea>
+      <div class="route-import-row">
+        <details class="where-from"><summary>How to write one</summary>
+          <ul>
+            <li><strong># Name</strong> on the first line; <strong>source:</strong> and <strong>link:</strong> are optional.</li>
+            <li><strong>## Zone</strong> starts the steps for a zone.</li>
+            <li>One step per line. End it with <strong>-&gt; Zone</strong> and it ticks itself when you enter that zone (the name exactly as the game shows it). Without one, Ctrl+Shift+N ticks it.</li>
+            <li>A permanent bonus goes after <strong>|</strong>: Mirrorbound asks about it if you move on without ticking it.</li>
+          </ul>
+        </details>
+        <button class="btn" data-action="route-import" ${off}>Add route</button>
+      </div>
+    </div></div>`;
+}
+
+function renderRun(v) {
+  const run = v.run;
+  const off = state.campaign.working ? 'aria-disabled="true"' : "";
+  const steps = run.route.steps;
+  const elapsed = runElapsed(run);
+  const last = run.done.reduce((l, d, i) => (d != null ? i : l), -1);
+  const delta = run.best && last >= 0 ? run.done[last] - run.best[last] : null;
+  const total = run.best?.[run.best.length - 1];
+  const status = run.finished != null
+    ? (total != null && run.finished <= total ? "Done: your best run" : "Done")
+    : `Step ${run.index + 1} of ${steps.length}`;
+  let section = null;
+  const rows = steps.map((s, i) => {
+    const sectionHead = s.section !== section ? `<div class="run-section">${esc(s.section)}${v.levels?.[s.section] ? `<span>level ${v.levels[s.section]}</span>` : ""}</div>` : "";
+    section = s.section;
+    const done = run.done[i];
+    const vsBest = done != null && run.best ? done - run.best[i] : null;
+    const cls = i === run.index && run.finished == null ? "now" : done != null ? "done" : "";
+    const missed = run.skipped.includes(i);
+    return `${sectionHead}<div class="run-step ${cls}">
+      <span class="run-mark">${done != null ? "✓" : i === run.index ? "›" : ""}</span>
+      <span class="run-text">${esc(s.text)}${s.reward ? ` <span class="run-reward">${esc(s.reward)}</span>` : ""}${missed ? `<span class="run-missed">Moved on without ticking it. <button class="link" data-action="route-confirm" data-step="${i}">I got it</button></span>` : ""}</span>
+      <span class="run-time">${done != null ? clock(done) : ""}${vsBest != null ? ` <span class="${vsBest <= 0 ? "pos" : "neg"}">${clockDelta(vsBest)}</span>` : ""}</span>
+    </div>`;
+  }).join("");
+  return `
+    <div class="panel run-top">
+      <div class="run-clock">
+        <span class="run-name">${esc(run.route.name)}</span>
+        <strong>${clock(elapsed)}</strong>
+        <span class="muted">${status}${delta != null ? ` · <span class="${delta <= 0 ? "pos" : "neg"}">${clockDelta(delta)}</span> against your best` : total != null ? ` · best ${clock(total)}` : ""}</span>
+      </div>
+      <div class="run-actions">
+        <button class="btn" data-action="route-back" ${off} title="Ctrl+Shift+B">Back</button>
+        ${run.finished == null ? `<button class="btn primary" data-action="route-next" ${off} title="Ctrl+Shift+N">Next step</button>` : `<button class="btn primary" data-action="route-start" data-id="${esc(run.route.id)}" ${off}>Run again</button>`}
+        <button class="link" data-action="route-stop" ${off}>Stop</button>
+      </div>
+    </div>
+    <div class="panel run-steps">${rows}</div>`;
+}
+
 // ---------------------------------------------------------------- settings
 
 async function loadSettings() {
@@ -2354,6 +2509,7 @@ document.addEventListener("click", async (event) => {
     if (state.view === "gear") openGear();
     if (state.view === "market" && !state.market.data && !state.market.loading) loadMarket();
     if (state.view === "profit") openProfit();
+    if (state.view === "campaign") loadCampaign();
     // Hotkeys are registered just after start: ask again what was taken.
     if (state.view === "overlay") invoke("app_info").then((info) => { state.app = info; render(); }).catch(() => {});
     // What each condition is worth is the page's answer: calculate it on
@@ -2419,6 +2575,17 @@ document.addEventListener("click", async (event) => {
     case "realistic": return runRealistic();
     case "check-item": return checkItem();
     case "p-start": return profitStart();
+    case "route-start": return routeCall("route_start", { id: target.dataset.id });
+    case "route-stop": return routeCall("route_stop");
+    case "route-next": return routeCall("route_next");
+    case "route-back": return routeCall("route_back");
+    case "route-remove": return routeCall("route_remove", { id: target.dataset.id });
+    case "route-confirm": return routeCall("route_confirm", { step: Number(target.dataset.step) });
+    case "route-import": {
+      const done = await routeCall("route_import", { text: state.campaign.draft });
+      if (done) { state.campaign.draft = ""; render(); }
+      return;
+    }
     case "p-pick": state.profit.strategy = target.dataset.name; render(); return;
     case "p-pause": return profitCall("journal_pause", { pause: true });
     case "p-resume": return profitCall("journal_pause", { pause: false });
@@ -2450,6 +2617,7 @@ document.addEventListener("input", (event) => {
   if (id === "item-paste") state.itemText = event.target.value;
   const PROFIT_FIELDS = { "p-strategy": "strategy", "p-div": "div", "p-ex": "ex", "p-end-div": "endDiv", "p-end-ex": "endEx", "p-what": "what", "p-spent": "spent", "p-got": "got", "p-log": "logPath" };
   if (PROFIT_FIELDS[id]) { state.profit[PROFIT_FIELDS[id]] = event.target.value; if (/div|ex/i.test(id)) render(); return; }
+  if (id === "route-draft") { state.campaign.draft = event.target.value; return; }
   if (id.startsWith("game-")) { state.game[id.slice(5)] = event.target.value; render(); return; }
   if (id === "paste") state.pasteDraft = event.target.value;
   if (id === "home-filter") { state.homeFilter = event.target.value; render(); return; }
@@ -2498,7 +2666,7 @@ document.addEventListener("keydown", (event) => {
     const index = Number(event.key) - 1;
     const page = document.querySelectorAll(".rail .nav button[data-view]")[index];
     // The home screen has no sidebar: its tools, in the sidebar's order.
-    const home = !document.querySelector(".rail") && ["profit", "ask", "market", "overlay", "settings"][index];
+    const home = !document.querySelector(".rail") && ["profit", "campaign", "ask", "market", "overlay", "settings"][index];
     if (page) {
       event.preventDefault();
       page.click();
@@ -2508,6 +2676,7 @@ document.addEventListener("keydown", (event) => {
       state.error = null;
       render();
       if (home === "profit") openProfit();
+      if (home === "campaign") loadCampaign();
       if (home === "market" && !state.market.data && !state.market.loading) loadMarket();
     }
     return;
@@ -2561,6 +2730,17 @@ setInterval(() => {
 refreshEngine().catch((err) => { state.error = String(err); render(); });
 refreshProfit();
 loadSettings();
+loadCampaign();
+listen("route", (event) => {
+  state.campaign.view = event.payload;
+  state.campaign.at = Date.now();
+  render();
+});
+// The run's clock ticks on the Campaign page and in the sidebar.
+setInterval(() => {
+  const run = state.campaign.view?.run;
+  if (run && run.finished == null) render();
+}, 1000);
 refreshAsk().catch(() => {});
 invoke("set_overlay", { on: state.overlayOn }).catch(() => {});
 refreshSaved();

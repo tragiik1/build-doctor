@@ -72,3 +72,17 @@ export function parseAmount(text) {
   }
   return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : null;
 }
+
+/// A run's time: "4:07", "28:41", "1:02:05".
+export function clock(seconds) {
+  const s = Math.max(0, Math.floor(seconds ?? 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+}
+
+/// Ahead of (−) or behind (+) a best time: "−0:31", "+1:04".
+export function clockDelta(seconds) {
+  return `${seconds < 0 ? "−" : "+"}${clock(Math.abs(seconds))}`;
+}

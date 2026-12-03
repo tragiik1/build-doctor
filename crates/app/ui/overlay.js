@@ -3,7 +3,7 @@
 // build card, shown and hidden with the hotkey. Every number is PoB's, from
 // the open build.
 
-import { esc, fmt, signed, tone } from "./lib/format.js";
+import { esc, fmt, signed, tone, clock, clockDelta } from "./lib/format.js";
 import { morphChildren } from "./lib/morph.js";
 
 const { invoke } = window.__TAURI__.core;
@@ -20,6 +20,8 @@ const state = {
   icons: {},        // art by item or base name: data URL, or null for none
   search: null,     // the search hotkey's result: { status: "copied" | "failed", ... }
   searchSeq: 0,
+  route: null,      // route::View: the campaign route run, when one is going
+  routeAt: 0,       // Date.now() when it came, for the clock
 };
 
 // ---------------------------------------------------------------- data
@@ -151,9 +153,50 @@ function searchCard() {
   </div>`;
 }
 
+// The campaign route: what to do now, what comes next, the run's clock.
+function routeCard() {
+  const run = state.route?.run;
+  if (!run) return "";
+  const steps = run.route.steps;
+  const elapsed = run.finished ?? run.elapsed + Math.floor((Date.now() - state.routeAt) / 1000);
+  // Ahead or behind the best run, at the last step ended.
+  const last = run.done.reduce((l, d, i) => (d != null ? i : l), -1);
+  const delta = run.best && last >= 0 ? run.done[last] - run.best[last] : null;
+  const deltaTag = delta == null ? "" : `<span class="${delta <= 0 ? "pos" : "neg"}">${clockDelta(delta)}</span>`;
+  const head = `<div class="route-head">
+      <span class="route-name">${esc(run.route.name)}</span>
+      <span class="route-clock">${deltaTag}<b>${clock(elapsed)}</b></span>
+    </div>`;
+  if (run.finished != null) {
+    const total = run.best?.[run.best.length - 1];
+    const record = total != null && run.finished <= total;
+    return `<div class="card route" data-key="route-done">${head}
+      <div class="route-step"><div class="route-text">${record ? "Done: your best run." : "Done."} ${clock(run.finished)}</div></div>
+      <div class="route-keys">Stop or start again on the Campaign page.</div>
+    </div>`;
+  }
+  const step = steps[run.index];
+  const next = steps[run.index + 1];
+  // Asked for a minute and a half after the skip, then left to the
+  // Campaign page.
+  const [skipAt, skipSteps] = run.lastSkip ?? [0, []];
+  const missed = elapsed - skipAt < 90 ? skipSteps.map((i) => steps[i]) : [];
+  const zone = state.route.levels?.[step.section];
+  return `<div class="card route" data-key="route">${head}
+    <div class="route-where">${esc(step.section)}${zone ? ` · level ${zone}` : ""}<span>${run.index + 1} of ${steps.length}</span></div>
+    <div class="route-step">
+      <div class="route-text">${esc(step.text)}</div>
+      ${step.reward ? `<div class="route-reward">${esc(step.reward)}</div>` : ""}
+      <div class="route-ends">${step.until ? `Ends when you enter ${esc(step.until)}` : `<span class="key">Ctrl Shift N</span> when done`}</div>
+    </div>
+    ${next ? `<div class="route-next"><span>Next</span>${esc(next.text)}</div>` : ""}
+    ${missed.map((m) => `<div class="route-missed">Did you get ${esc(m.reward)} in ${esc(m.section)}? You moved on without ticking it.</div>`).join("")}
+  </div>`;
+}
+
 function render() {
   const next = document.createElement("template");
-  next.innerHTML = searchCard() + itemCard() + buildCard();
+  next.innerHTML = routeCard() + searchCard() + itemCard() + buildCard();
   morphChildren(document.getElementById("overlay"), next.content);
 }
 
@@ -199,6 +242,19 @@ listen("overlay-search", (event) => {
   searchHide = setTimeout(() => { state.search = null; render(); }, 6000);
   render();
 });
+
+listen("route", (event) => {
+  state.route = event.payload;
+  state.routeAt = Date.now();
+  render();
+});
+invoke("route_view").then((view) => { state.route = view; state.routeAt = Date.now(); render(); }).catch(() => {});
+
+// The route's clock ticks while a run is going.
+setInterval(() => {
+  const run = state.route?.run;
+  if (run && run.finished == null) render();
+}, 1000);
 
 // The build card keeps up with the open build while it is shown.
 setInterval(async () => {

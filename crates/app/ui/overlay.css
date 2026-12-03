@@ -102,3 +102,20 @@ body {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; }
 }
+
+/* ------------------------------------------------------------ route */
+
+.route { padding: 11px 14px 12px; }
+.route-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.route-name { color: var(--accent); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.route-clock { display: flex; gap: 8px; align-items: baseline; font-size: 12px; flex: none; }
+.route-clock b { font-size: 15px; font-weight: 600; color: var(--text); }
+.route-where { display: flex; justify-content: space-between; gap: 10px; margin-top: 6px; color: var(--text-3); font-size: 11.5px; }
+.route-step { margin-top: 6px; }
+.route-text { font-size: 14px; line-height: 1.4; font-weight: 500; }
+.route-reward { display: inline-block; margin-top: 7px; padding: 2px 8px; border-radius: 4px; background: rgba(201, 163, 93, 0.14); color: var(--accent); font-size: 12px; font-weight: 600; }
+.route-ends { margin-top: 8px; color: var(--text-3); font-size: 11.5px; }
+.route-next { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--line); color: var(--text-2); font-size: 12px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.route-next span { color: var(--text-3); margin-right: 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
+.route-missed { margin-top: 8px; color: var(--warn); font-size: 12px; }
+.route-keys { margin-top: 8px; color: var(--text-3); font-size: 11.5px; }

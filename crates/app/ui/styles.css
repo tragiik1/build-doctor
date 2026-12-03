@@ -722,3 +722,31 @@ details[open] > summary::before { transform: rotate(45deg) translate(-1px, -1px)
 .home-head-right { display: flex; align-items: center; gap: 16px; }
 .toolbar-panel { padding: 12px 18px; margin-bottom: 16px; }
 .earners small { white-space: nowrap; }
+
+/* Campaign */
+.route-list { margin-bottom: 26px; }
+.route-card { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 16px 20px; border-top: 1px solid var(--border); }
+.route-card:first-child { border-top: 0; }
+.route-card-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.route-card-text .muted { font-size: 12.5px; }
+.route-card-actions { display: flex; align-items: center; gap: 14px; flex: none; }
+.route-draft { width: 100%; box-sizing: border-box; min-height: 150px; resize: vertical; font: 12.5px/1.5 var(--mono, ui-monospace, Consolas, monospace); }
+.route-import-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-top: 12px; }
+.route-import-row .where-from { flex: 1; }
+.run-top { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 18px 20px; margin-bottom: 16px; }
+.run-clock { display: flex; flex-direction: column; gap: 2px; }
+.run-name { color: var(--accent); font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.run-clock strong { font: 600 30px/1.1 var(--font-display); font-variant-numeric: tabular-nums; }
+.run-clock .muted { font-size: 12.5px; }
+.run-actions { display: flex; align-items: center; gap: 10px; }
+.run-steps { padding: 6px 0 10px; }
+.run-section { display: flex; justify-content: space-between; padding: 14px 20px 6px; color: var(--text-3); font-size: 11.5px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; }
+.run-section span { font-weight: 500; letter-spacing: 0; text-transform: none; }
+.run-step { display: grid; grid-template-columns: 18px 1fr auto; gap: 10px; align-items: baseline; padding: 7px 20px; color: var(--text-2); font-size: 13px; line-height: 1.45; }
+.run-step.done { color: var(--text-3); }
+.run-step.now { color: var(--text); background: rgba(201, 163, 93, 0.07); box-shadow: inset 2px 0 0 var(--accent); }
+.run-mark { color: var(--accent); font-weight: 600; }
+.run-step.done .run-mark { color: var(--pos); }
+.run-reward { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 4px; background: rgba(201, 163, 93, 0.14); color: var(--accent); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.run-missed { display: block; color: var(--warn); font-size: 12px; }
+.run-time { color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }

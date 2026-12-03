@@ -12,6 +12,7 @@ mod key;
 mod library;
 mod overlay;
 mod pob_builds;
+mod route;
 mod settings;
 mod update;
 
@@ -38,6 +39,8 @@ pub(crate) struct AppState {
     journal: Arc<journal::Journal>,
     /// The app's own settings (closing to the tray).
     settings: Arc<settings::Settings>,
+    /// Campaign routes and the run in progress.
+    routes: Arc<route::Routes>,
     /// Results of builds opened this session, by the build's exact XML, so
     /// opening one again (or reloading an unchanged file) is instant. PoB's
     /// results for a build are deterministic.
@@ -919,6 +922,93 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+fn route_view_of(state: &AppState) -> route::View {
+    let world_areas = state
+        .data
+        .install(pob::PINNED_VERSION)
+        .ok()
+        .map(|i| i.src_dir().join("Data").join("WorldAreas.lua"));
+    state
+        .routes
+        .view(state.journal.log().as_deref(), world_areas.as_deref())
+}
+
+/// Tells both windows where the route run stands, and holds the route's
+/// hotkeys only while a run is going.
+fn route_changed(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let view = route_view_of(&state);
+    let going = view.run.as_ref().is_some_and(|r| r.finished.is_none());
+    overlay::route_hotkeys(app, going);
+    let _ = app.emit("route", &view);
+}
+
+fn route_result(app: &AppHandle, done: Result<(), String>) -> CommandResult<route::View> {
+    done?;
+    route_changed(app);
+    let state = app.state::<AppState>();
+    Ok(route_view_of(&state))
+}
+
+#[tauri::command]
+fn route_view(state: State<'_, AppState>) -> route::View {
+    route_view_of(&state)
+}
+
+#[tauri::command]
+fn route_start(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> CommandResult<route::View> {
+    route_result(
+        &app,
+        state.routes.start(&id, state.journal.log().as_deref()),
+    )
+}
+
+#[tauri::command]
+fn route_stop(app: AppHandle, state: State<'_, AppState>) -> CommandResult<route::View> {
+    route_result(&app, state.routes.stop())
+}
+
+#[tauri::command]
+fn route_next(app: AppHandle, state: State<'_, AppState>) -> CommandResult<route::View> {
+    route_result(&app, state.routes.next())
+}
+
+#[tauri::command]
+fn route_back(app: AppHandle, state: State<'_, AppState>) -> CommandResult<route::View> {
+    route_result(&app, state.routes.back())
+}
+
+#[tauri::command]
+fn route_confirm(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    step: usize,
+) -> CommandResult<route::View> {
+    route_result(&app, state.routes.confirm(step))
+}
+
+#[tauri::command]
+fn route_import(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    text: String,
+) -> CommandResult<route::View> {
+    route_result(&app, state.routes.import(&text).map(drop))
+}
+
+#[tauri::command]
+fn route_remove(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> CommandResult<route::View> {
+    route_result(&app, state.routes.remove(&id))
+}
+
 #[tauri::command]
 fn app_settings(state: State<'_, AppState>) -> settings::View {
     state.settings.view()
@@ -995,6 +1085,7 @@ fn main() {
             icons: Arc::new(icons::Icons::new(data.root())),
             journal: Arc::new(journal::Journal::new(data.root())),
             settings: Arc::new(settings::Settings::new(data.root())),
+            routes: Arc::new(route::Routes::new(data.root())),
             cache: Mutex::new(Vec::new()),
             overlay_on: AtomicBool::new(true),
             data,
@@ -1055,10 +1146,24 @@ fn main() {
                     if event.state() != ShortcutState::Pressed {
                         return;
                     }
-                    let search = overlay::SEARCH_HOTKEY.parse::<Shortcut>().ok();
-                    if search.is_some_and(|s| s.id() == shortcut.id()) {
+                    let is = |key: &str| {
+                        key.parse::<Shortcut>()
+                            .is_ok_and(|s| s.id() == shortcut.id())
+                    };
+                    if is(overlay::SEARCH_HOTKEY) {
                         let app = app.clone();
                         std::thread::spawn(move || overlay::copy_search(&app));
+                    } else if is(overlay::ROUTE_NEXT) || is(overlay::ROUTE_BACK) {
+                        // On a thread of its own: this handler runs while the
+                        // hotkey plugin holds its lock, and route_changed
+                        // registers or releases hotkeys (it would wait on
+                        // itself forever).
+                        let (app, next) = (app.clone(), is(overlay::ROUTE_NEXT));
+                        std::thread::spawn(move || {
+                            let routes = &app.state::<AppState>().routes;
+                            let _ = if next { routes.next() } else { routes.back() };
+                            route_changed(&app);
+                        });
                     } else {
                         let _ = app.emit_to(overlay::LABEL, "overlay-toggle", ());
                     }
@@ -1084,13 +1189,21 @@ fn main() {
             }
             // The game log is read into a running session every few seconds,
             // so area times are right even while the window is hidden.
-            let journal = Arc::clone(&app.state::<AppState>().journal);
+            // The game log is read every second: into a profit session, and
+            // into a running route, which moves on as zones are entered.
+            let handle = app.handle().clone();
             std::thread::spawn(move || {
+                let state = handle.state::<AppState>();
                 loop {
-                    journal.poll();
-                    std::thread::sleep(std::time::Duration::from_secs(2));
+                    state.journal.poll();
+                    if state.routes.poll(state.journal.log().as_deref()) {
+                        route_changed(&handle);
+                    }
+                    std::thread::sleep(std::time::Duration::from_secs(1));
                 }
             });
+            // A run left going when the app closed carries on.
+            route_changed(app.handle());
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 let state = handle.state::<AppState>();
@@ -1144,6 +1257,14 @@ fn main() {
             new_conversation,
             app_info,
             app_settings,
+            route_view,
+            route_start,
+            route_stop,
+            route_next,
+            route_back,
+            route_import,
+            route_confirm,
+            route_remove,
             set_close_to_tray,
             set_shortcut,
             shortcuts_offered,

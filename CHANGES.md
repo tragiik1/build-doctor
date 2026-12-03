@@ -3,6 +3,49 @@
 Running log so any session can pick up where the last stopped.
 Newest first.
 
+## 2026-12-03: Campaign route: Act 1 on the overlay
+
+**Asked:** a live split of GuyThatDies' "Act 1 in 30 minutes" guide so the
+next thing to do is always on screen; automatic where possible, a key
+otherwise. Act 2 from the same runner comes later.
+
+**What it does:**
+
+- **Campaign page** (Ctrl+2 with no build open): pick a route, Start, and
+  the overlay shows the current step, its zone and level, what comes next,
+  the clock and how far ahead or behind your best you are.
+- **Moves on by itself:** a step that ends in a zone ends when the game's
+  log (`Client.txt`) says you entered it. Steps the log cannot see (a boss
+  kill) end on `Ctrl+Shift+N`; `Ctrl+Shift+B` goes back. Both keys are held
+  only while a route runs, so they never block the game or other tools.
+- **Never lost:** entering a zone further along jumps there. A trip to
+  town only ends the step you are on (or forgotten key steps right before
+  it), never skips ahead.
+- **Missed bonuses:** walking past a step with a permanent bonus (+30
+  Spirit, +20 life, resistances, weapon-set points) without ticking it asks
+  "Did you get it, and where" on the overlay for a minute and a half, and
+  keeps it marked on the Campaign page with an *I got it* button.
+- **Splits and best:** each step's time is kept; finishing keeps your best
+  run per route, shown as a delta on every step.
+- **Your own routes:** paste a route in a short text format (sections,
+  steps, `| bonus`, `-> Zone`) on the Campaign page.
+
+**Accurate by design:** zone names and levels come from Path of Building's
+own world-area data (the test checks every zone the route names exists, and
+Freythorn's and Ogham Manor's levels). The route is written in our own words
+with credit and a link to the guide. Where the guide says the Crowbell and
+Una's Lute give passive points, the game data says *weapon set* passive
+points; the route says what the data says.
+
+**Fixed on the way:** a hotkey press could freeze route keys and zone
+tracking (registering keys inside the key handler waited on its own lock);
+handlers now hand the work to a thread.
+
+**Checked:** 10 route tests (a player's full Act 1 with detours, town trips,
+skips, bests, partial log lines), on screen on a simulated log: zones move
+the overlay, the key moves it, a skipped Beira asks about the cold
+resistance.
+
 ## 2026-12-01: Health check
 
 **Asked:** optimise without breaking anything, make sure there are no

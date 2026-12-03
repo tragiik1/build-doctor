@@ -463,6 +463,12 @@ impl Journal {
         let _ = self.save(&data);
     }
 
+    /// The game log in use: the player's choice, or the one found.
+    pub fn log(&self) -> Option<PathBuf> {
+        let chosen = self.data.lock().ok()?.log_path.clone();
+        log_file(chosen.as_deref())
+    }
+
     pub fn report(&self) -> Result<Report, String> {
         let data = self.data.lock().map_err(|e| e.to_string())?.clone();
         let at = now();
@@ -677,7 +683,7 @@ fn add_area(areas: &mut Vec<Area>, entered: i64, name: String) {
 /// An area change in a game log line: "2026/12/01 20:15:03 ... : You have
 /// entered Burial Bog." gives the time (local, as seconds since 1970 read as
 /// UTC) and "Burial Bog".
-fn area_change(line: &str) -> Option<(i64, String)> {
+pub(crate) fn area_change(line: &str) -> Option<(i64, String)> {
     let at = line.find(": You have entered ")?;
     let name = line[at + ": You have entered ".len()..]
         .trim()
@@ -716,7 +722,7 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
 
 /// The game log: the player's choice, or the first that exists of the
 /// usual places (the standalone client, and every Steam library).
-fn log_file(chosen: Option<&str>) -> Option<PathBuf> {
+pub(crate) fn log_file(chosen: Option<&str>) -> Option<PathBuf> {
     if let Some(p) = chosen {
         return Some(PathBuf::from(p)).filter(|p| p.is_file());
     }

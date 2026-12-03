@@ -12,6 +12,12 @@ Every number comes from Path of Building's own calculation code. Nothing is gues
 | **Profit** | Divines an hour for every strategy, build, craft and flip you try. It learns what pays you and counts down to your first mirror. |
 | **Market timing** | What to sell, hold and buy on each day of a league, from every past league's trades. |
 
+## Level fast
+
+| Page | What it does |
+| --- | --- |
+| **Campaign** | A live-split route for Act 1 in 30 minutes, after [GuyThatDies' guide](https://mobalytics.gg/poe-2/guides/act-1-guide-guythatdies). Steps move on by themselves as you enter each zone; split times and your best run are kept. Add your own routes too. |
+
 ## Improve your build
 
 | Page | What it does |
@@ -30,6 +36,7 @@ Every number comes from Path of Building's own calculation code. Nothing is gues
 | `Ctrl+C` on an item | Upgrade or not, over the game |
 | `Ctrl+Shift+D` | Your build card: key numbers, resistances, next steps |
 | `Ctrl+Shift+F` | Copies a vendor and stash search for what your build needs |
+| `Ctrl+Shift+N` / `Ctrl+Shift+B` | Next / back a campaign step (only while a route runs) |
 
 Run the game in Windowed Fullscreen.
 
@@ -49,7 +56,7 @@ It sets up Path of Building on first start, can add itself to the Start menu, th
 
 ## Plays by GGG's rules
 
-It never reads game memory, never sends input to the game and never asks for your session cookie. The overlay reads only what you copy, and Profit reads only the game's own log file.
+It never reads game memory, never sends input to the game and never asks for your session cookie. The overlay reads only what you copy, and Profit and Campaign read only the game's own log file.
 
 <details>
 <summary><b>Good to know</b></summary>
