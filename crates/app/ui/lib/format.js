@@ -94,7 +94,7 @@ const KEY_NAMES = {
   PageUp: "Page Up", PageDown: "Page Down", ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→",
   Backquote: "`", Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Backslash: "\\",
   Semicolon: ";", Quote: "'", Comma: ",", Period: ".", Slash: "/", Insert: "Insert", Delete: "Delete",
-  Home: "Home", End: "End",
+  Home: "Home", End: "End", Mouse4: "Mouse 4", Mouse5: "Mouse 5",
 };
 
 /// A hotkey as the player reads it: "Alt+KeyN" → "Alt N", "NumpadAdd" → "Num +".
@@ -111,4 +111,10 @@ export function keyFromEvent(event) {
   if (!event.code) return null;
   const mods = [event.ctrlKey && "Control", event.altKey && "Alt", event.shiftKey && "Shift"].filter(Boolean);
   return [...mods, event.code].join("+");
+}
+
+/// A mouse side button in the stored spelling (back is Mouse4, forward
+/// Mouse5), or null for any other button.
+export function mouseKeyFromEvent(event) {
+  return { 3: "Mouse4", 4: "Mouse5" }[event.button] ?? null;
 }

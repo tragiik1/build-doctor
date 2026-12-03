@@ -10,6 +10,7 @@ mod icons;
 mod journal;
 mod key;
 mod library;
+mod mouse;
 mod overlay;
 mod pob_builds;
 mod route;
@@ -936,6 +937,14 @@ fn route_view_of(state: &AppState) -> route::View {
     view
 }
 
+/// Moves the running route one step on or back, from a route key or a
+/// mouse side button.
+pub(crate) fn step_route(app: &AppHandle, next: bool) {
+    let routes = &app.state::<AppState>().routes;
+    let _ = if next { routes.next() } else { routes.back() };
+    route_changed(app);
+}
+
 /// Tells both windows where the route run stands, and holds the route's
 /// hotkeys only while a run is going.
 fn route_changed(app: &AppHandle) {
@@ -1028,7 +1037,10 @@ fn set_close_to_tray(state: State<'_, AppState>, on: bool) -> CommandResult<sett
 #[tauri::command]
 fn pause_route_keys(app: AppHandle, paused: bool) {
     overlay::ROUTE_KEYS_PAUSED.store(paused, std::sync::atomic::Ordering::SeqCst);
-    std::thread::spawn(move || route_changed(&app));
+    std::thread::spawn(move || {
+        route_changed(&app);
+        mouse::choosing(&app, paused);
+    });
 }
 
 #[tauri::command]
@@ -1195,11 +1207,7 @@ fn main() {
                         // registers or releases hotkeys (it would wait on
                         // itself forever).
                         let app = app.clone();
-                        std::thread::spawn(move || {
-                            let routes = &app.state::<AppState>().routes;
-                            let _ = if next { routes.next() } else { routes.back() };
-                            route_changed(&app);
-                        });
+                        std::thread::spawn(move || step_route(&app, next));
                     } else {
                         let _ = app.emit_to(overlay::LABEL, "overlay-toggle", ());
                     }

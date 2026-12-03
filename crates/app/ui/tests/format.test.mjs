@@ -1,7 +1,7 @@
 // node --test crates/app/ui/tests
 import test from "node:test";
 import assert from "node:assert/strict";
-import { esc, fmt, pct, signed, pointChange, tone, sameSet, oneLine, keyLabel, keyFromEvent } from "../lib/format.js";
+import { esc, fmt, pct, signed, pointChange, tone, sameSet, oneLine, keyLabel, keyFromEvent, mouseKeyFromEvent } from "../lib/format.js";
 
 test("esc escapes everything that could become markup", () => {
   assert.equal(esc(`<a href="x" onclick='y'>&</a>`), "&lt;a href=&quot;x&quot; onclick=&#39;y&#39;&gt;&amp;&lt;/a&gt;");
@@ -94,4 +94,10 @@ test("hotkeys read as the player sees them", () => {
   assert.equal(keyFromEvent({ key: "+", code: "NumpadAdd" }), "NumpadAdd");
   assert.equal(keyFromEvent({ key: "n", code: "KeyN", altKey: true }), "Alt+KeyN");
   assert.equal(keyFromEvent({ key: "Shift", code: "ShiftLeft", shiftKey: true }), null);
+  assert.equal(keyLabel("Mouse4"), "Mouse 4");
+  assert.equal(keyLabel("Mouse5"), "Mouse 5");
+  assert.equal(mouseKeyFromEvent({ button: 3 }), "Mouse4");
+  assert.equal(mouseKeyFromEvent({ button: 4 }), "Mouse5");
+  assert.equal(mouseKeyFromEvent({ button: 0 }), null);
+  assert.equal(mouseKeyFromEvent({ button: 2 }), null);
 });

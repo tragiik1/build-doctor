@@ -3,6 +3,25 @@
 Running log so any session can pick up where the last stopped.
 Newest first.
 
+## 2026-12-03: Mouse side buttons for campaign steps
+
+**Asked:** use the mouse buttons for the campaign's next step.
+
+- Settings → Campaign takes a mouse side button (Mouse 4, Mouse 5) for
+  next or previous step, as well as a key. The overlay shows it
+  ("Mouse 5 when done").
+- Windows has no hotkey for a mouse button, so while a route runs with a
+  side button chosen, a low-level mouse hook watches for it, on a thread
+  of its own. It only looks: every click still reaches the game, nothing
+  is sent, and it is let go as soon as the run ends. While a key is being
+  chosen, the same hook tells Settings which side button was pressed.
+
+**Checked:** settings test (side buttons stored, the same one refused for
+both); labels and button mapping tested; the Windows hook code
+type-checked and linted for the Windows target; clippy, Rust and UI
+tests. Not checked here: the hook on a real Windows desktop (this test
+machine runs Linux).
+
 ## 2026-12-03: No system title bar
 
 **Asked:** remove the Windows title bar (it repeated the name, did not

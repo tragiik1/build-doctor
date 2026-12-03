@@ -108,11 +108,20 @@ pub fn route_hotkeys(app: &AppHandle, on: bool) {
     if *held == wanted {
         return;
     }
+    // Side buttons go to the mouse hook; keys to the hotkey plugin.
+    let button = |i: usize| wanted.get(i).and_then(|k| crate::mouse::button(k));
+    crate::mouse::watch(app, button(0), button(1));
     let keys = app.global_shortcut();
-    for key in held.iter().filter(|k| !wanted.contains(k)) {
+    for key in held
+        .iter()
+        .filter(|k| !wanted.contains(k) && crate::mouse::button(k).is_none())
+    {
         let _ = keys.unregister(key.as_str());
     }
-    for key in wanted.iter().filter(|k| !held.contains(k)) {
+    for key in wanted
+        .iter()
+        .filter(|k| !held.contains(k) && crate::mouse::button(k).is_none())
+    {
         if let Err(err) = keys.register(key.as_str()) {
             eprintln!("The route hotkey {key} is held by another program: {err}");
         }

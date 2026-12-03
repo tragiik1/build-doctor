@@ -1,7 +1,7 @@
 // Mirrorbound interface. Every number shown comes from the Rust side, which
 // gets it from Path of Building; this file only lays it out.
 
-import { esc, fmt, pct, signed, pointChange, tone, sameSet, oneLine, duration, divines, parseAmount, clock, clockDelta, keyLabel, keyFromEvent } from "./lib/format.js";
+import { esc, fmt, pct, signed, pointChange, tone, sameSet, oneLine, duration, divines, parseAmount, clock, clockDelta, keyLabel, keyFromEvent, mouseKeyFromEvent } from "./lib/format.js";
 import { morphChildren } from "./lib/morph.js";
 import { markdown } from "./lib/markdown.js";
 import { compareWithGame } from "./lib/compare.js";
@@ -1338,7 +1338,7 @@ function settingRow(title, detail, control) {
 // A route key: shows the key, and listens for a new one when clicked.
 function keyButton(which, key) {
   const listening = state.keyCapture === which;
-  return `<button class="key-btn ${listening ? "listening" : ""}" data-action="capture-key" data-which="${which}" title="${listening ? "Esc to cancel" : "Click, then press a key"}">${listening ? "Press a key" : `<kbd>${esc(keyLabel(key))}</kbd>`}</button>`;
+  return `<button class="key-btn ${listening ? "listening" : ""}" data-action="capture-key" data-which="${which}" title="${listening ? "Esc to cancel" : "Click, then press a key or a mouse side button"}">${listening ? "Press a key or side button" : `<kbd>${esc(keyLabel(key))}</kbd>`}</button>`;
 }
 
 function updateStatus() {
@@ -2732,20 +2732,10 @@ document.addEventListener("pointermove", (event) => {
   }
 });
 
-// A click anywhere else stops listening.
-document.addEventListener("pointerdown", (event) => {
-  if (state.keyCapture && !event.target.closest('[data-action="capture-key"]')) captureKey(null);
-}, true);
-
-// A route key being chosen in Settings takes the next key press.
-document.addEventListener("keydown", async (event) => {
-  if (!state.keyCapture) return;
-  event.preventDefault();
-  event.stopImmediatePropagation();
-  if (event.key === "Escape") { captureKey(null); return; }
-  const key = keyFromEvent(event);
-  if (!key) return;
+// Saves the route key being chosen in Settings.
+async function chooseRouteKey(key) {
   const which = state.keyCapture;
+  if (!which) return;
   try {
     state.settings = await invoke("set_route_key", { which, key });
     state.keyError = null;
@@ -2754,6 +2744,39 @@ document.addEventListener("keydown", async (event) => {
     state.keyError = String(err);
   }
   captureKey(null);
+}
+
+// While a route key is being chosen, a mouse side button is taken as the
+// key; any other click elsewhere stops listening.
+document.addEventListener("pointerdown", (event) => {
+  if (!state.keyCapture) return;
+  const button = mouseKeyFromEvent(event);
+  if (button) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    chooseRouteKey(button);
+    return;
+  }
+  if (!event.target.closest('[data-action="capture-key"]')) captureKey(null);
+}, true);
+
+// On Windows the mouse hook reports a side button pressed while a key is
+// being chosen, wherever the pointer is.
+listen("side-button", (event) => chooseRouteKey(event.payload));
+
+// The side buttons never go back or forward in the app's own history.
+for (const type of ["mouseup", "auxclick"]) {
+  document.addEventListener(type, (event) => { if (mouseKeyFromEvent(event)) event.preventDefault(); }, true);
+}
+
+// A route key being chosen in Settings takes the next key press.
+document.addEventListener("keydown", async (event) => {
+  if (!state.keyCapture) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if (event.key === "Escape") { captureKey(null); return; }
+  const key = keyFromEvent(event);
+  if (key) chooseRouteKey(key);
 }, true);
 
 document.addEventListener("keydown", (event) => {

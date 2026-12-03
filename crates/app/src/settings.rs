@@ -61,6 +61,10 @@ const TAKEN: [&str; 2] = [crate::overlay::HOTKEY, crate::overlay::SEARCH_HOTKEY]
 pub fn route_key(key: &str) -> Result<String, String> {
     use tauri_plugin_global_shortcut::Shortcut;
     let key = key.trim();
+    // A mouse side button: watched by the mouse hook, not a hotkey.
+    if crate::mouse::BUTTONS.contains(&key) {
+        return Ok(key.to_string());
+    }
     let parsed: Shortcut = key
         .parse()
         .map_err(|_| format!("{key} cannot be used as a hotkey."))?;
@@ -176,11 +180,11 @@ impl Settings {
         let key = route_key(key)?;
         let (next, back) = self.route_keys();
         let other = if which == RouteKey::Next { back } else { next };
-        if route_key(&other).is_ok_and(|o| {
+        let id = |k: &str| {
             use tauri_plugin_global_shortcut::Shortcut;
-            o.parse::<Shortcut>().ok().map(|s| s.id())
-                == key.parse::<Shortcut>().ok().map(|s| s.id())
-        }) {
+            k.parse::<Shortcut>().ok().map(|s| s.id())
+        };
+        if other == key || route_key(&other).is_ok_and(|o| id(&o).is_some() && id(&o) == id(&key)) {
             return Err("Next step and previous step need different keys.".into());
         }
         self.change(|s| match which {
@@ -304,6 +308,11 @@ mod tests {
         );
         assert!(s.set_route_key(RouteKey::Next, "Banana").is_err());
         assert_eq!(s.route_keys(), ("F9".into(), "Alt+KeyB".into()));
+        // A mouse side button, for either; not the same one for both.
+        s.set_route_key(RouteKey::Next, "Mouse5").unwrap();
+        assert!(s.set_route_key(RouteKey::Back, "Mouse5").is_err());
+        s.set_route_key(RouteKey::Back, "Mouse4").unwrap();
+        assert_eq!(s.route_keys(), ("Mouse5".into(), "Mouse4".into()));
         fs::remove_dir_all(dir).unwrap();
     }
 }

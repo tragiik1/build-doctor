@@ -35,7 +35,7 @@
 | `Ctrl+C` on an item | Upgrade or not, over the game |
 | `Ctrl+Shift+D` | Your build card: key numbers, resistances, next steps |
 | `Ctrl+Shift+F` | Copies a vendor and stash search for what your build needs |
-| `Num +` / `Num −` | Next / previous campaign step, while a route runs (change them in Settings) |
+| `Num +` / `Num −` | Next / previous campaign step, while a route runs (change them in Settings; a mouse side button works too) |
 
 Run the game in Windowed Fullscreen.
 

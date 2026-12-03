@@ -35,6 +35,8 @@ arboard = { version = "3", default-features = false }
 keyring = { version = "3.6", features = ["windows-native"] }
 # Start menu, desktop and start-with-Windows shortcuts (.lnk files).
 mslnk = "0.1"
+# Mouse side buttons as campaign keys: a low-level mouse hook that only looks.
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
 
 [build-dependencies]
 tauri-build = { version = "2.7", features = [] }
