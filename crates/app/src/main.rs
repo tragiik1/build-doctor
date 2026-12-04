@@ -85,6 +85,8 @@ struct Cached {
     /// With no condition kept.
     realistic: Option<Realistic>,
     gear: HashMap<String, SlotValues>,
+    /// The Build page's fixes (with the passive tree once it is searched).
+    fixes: Option<analysis::Fixes>,
 }
 
 /// Builds whose results are kept for the session.
@@ -359,6 +361,53 @@ fn coach(state: State<'_, AppState>) -> CommandResult<Brief> {
         (Some(o), Some(d)) => Ok(analysis::brief(o, d, results.realistic.as_ref())),
         _ => Err("The diagnosis is not finished yet.".into()),
     }
+}
+
+/// The Build page: what to change, in order, each change measured by PoB.
+/// Exchange prices are read for gem costs; without them the costs show no
+/// price.
+#[tauri::command]
+async fn fixes(state: State<'_, AppState>, league: Option<String>) -> CommandResult<analysis::Fixes> {
+    let xml = build(&state)?;
+    if let Some(f) = state.cached(&xml).fixes {
+        return Ok(f);
+    }
+    let (pool, calculated) = (pool(&state)?, xml.clone());
+    let cache = state.data.root().join("market");
+    let found = blocking(move || {
+        let mut league = league.filter(|l| !l.trim().is_empty());
+        let prices = match market::Live::new(market::Exchange::new(), Some(cache)).snapshot(league.as_deref()) {
+            Ok(s) => {
+                // Gear search links go to the league the prices are from.
+                league.get_or_insert(s.league);
+                s.prices.into_iter().map(|(k, p)| (k, p.divines)).collect()
+            }
+            Err(_) => Default::default(),
+        };
+        let options = analysis::FixOptions { prices, league, tree: false };
+        Ok(analysis::fixes(&pool, &calculated, &options, &|_| {})?)
+    })
+    .await?;
+    state.remember(&xml, |c| c.fixes = Some(found.clone()));
+    Ok(found)
+}
+
+/// The passive tree swap for the Build page, added to its fixes. Slow (about
+/// a minute), so the page asks for it after the rest.
+#[tauri::command]
+async fn tree_fix(state: State<'_, AppState>) -> CommandResult<analysis::Fixes> {
+    let xml = build(&state)?;
+    let Some(mut found) = state.cached(&xml).fixes else {
+        return Err("The fixes are not worked out yet.".into());
+    };
+    if found.tree_searched {
+        return Ok(found);
+    }
+    let (pool, calculated, base) = (pool(&state)?, xml.clone(), found.clone());
+    let fix = blocking(move || Ok(analysis::fixes::tree_fix(&pool, &calculated, &base)?)).await?;
+    analysis::fixes::add_tree(&mut found, fix);
+    state.remember(&xml, |c| c.fixes = Some(found.clone()));
+    Ok(found)
 }
 
 #[tauri::command]
@@ -1278,6 +1327,8 @@ fn main() {
             trade_link,
             open_link,
             coach,
+            fixes,
+            tree_fix,
             realistic,
             audit,
             journal_report,

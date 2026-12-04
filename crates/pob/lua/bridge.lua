@@ -214,6 +214,11 @@ local function canonical(xml)
 	return (xml:gsub("https://www%.pathofexile%.com/passive%-skill%-tree/[%w%-_=]*", "<tree url>"))
 end
 
+-- Set while the only changes since the last check are screens, which put
+-- everything back field by field: further screens can then skip the check,
+-- and the next other call (or the end of a pool job) makes it.
+local screensOnly = false
+
 local function ensureOriginal()
 	if not dirty then
 		return
@@ -252,6 +257,13 @@ local function ensureOriginal()
 		error("[user] Path of Building did not come back to the same numbers after trying the change (" .. table.concat(diffs, ", ") .. "). That is a Path of Building quirk with this build, so no result is shown rather than one that could be wrong.", 0)
 	end
 	dirty = false
+	screensOnly = false
+end
+
+local function beforeScreen()
+	if not screensOnly then
+		ensureOriginal()
+	end
 end
 
 
@@ -854,12 +866,22 @@ function bd_with_item(raw, slotName)
 		error("[user] This item cannot go in " .. tostring(slotName), 0)
 	end
 	local previous = slot.selItemId
+	-- An item that grants a skill has its own skill group: PoB drops the
+	-- worn item's group and appends one for the new item, so the list is
+	-- put back as it was afterwards.
+	local skillsTab = build.skillsTab
+	local groups = { }
+	for i, group in ipairs(skillsTab.socketGroupList) do groups[i] = group end
+	local mainGroup = build.mainSocketGroup
 	itemsTab:AddItem(item, true)
 	slot:SetSelItemId(item.id)
 	dirty = true
 	local ok, xml, passes = pcall(bd_settle)
 	local warnings = ok and currentWarnings()
 	slot:SetSelItemId(previous)
+	for i = #skillsTab.socketGroupList, 1, -1 do skillsTab.socketGroupList[i] = nil end
+	for i, group in ipairs(groups) do skillsTab.socketGroupList[i] = group end
+	build.mainSocketGroup = mainGroup
 	for i, id in ipairs(itemsTab.itemOrderList) do
 		if id == item.id then
 			table.remove(itemsTab.itemOrderList, i)
@@ -1311,6 +1333,33 @@ end
 -- active skills it makes, and the support gems PoB says can support one of
 -- them. Item-granted groups are listed but marked, since their skill cannot
 -- be swapped.
+-- The character level each gem level needs, from PoB's gem data.
+local function levelReqs(levels)
+	local out = list({ })
+	for i, level in ipairs(levels) do out[i] = level.levelRequirement or 0 end
+	return out
+end
+
+-- The highest level of a skill gem the character can use now: its level
+-- requirement met, and its attribute requirements met by the character's
+-- current attributes.
+local function metLevel(gemData, levels)
+	local output = build.calcsTab.mainOutput or { }
+	local charLevel = build.characterLevel or 1
+	local best
+	for level = 1, gemData.naturalMaxLevel or #levels do
+		local data = levels[level]
+		if not data or (data.levelRequirement or 0) > charLevel then break end
+		local ok = true
+		for _, attr in ipairs({ "Str", "Dex", "Int" }) do
+			local need = calcLib.getGemStatRequirement(data.levelRequirement or 0, gemData["req" .. attr] or 0, false)
+			if need > (output[attr] or 0) then ok = false end
+		end
+		if ok then best = level end
+	end
+	return best
+end
+
 function bd_gem_groups()
 	ensureOriginal()
 	local groups = list({ })
@@ -1333,6 +1382,9 @@ function bd_gem_groups()
 				family = gemData and gemData.gemFamily,
 				gemType = gemData and gemData.gemType,
 				reqLevel = gem.reqLevel,
+				levelReqs = effect and effect.levels and levelReqs(effect.levels),
+				persistent = (gemData and gemData.tags and gemData.tags.persistent) and true or false,
+				metLevel = effect and effect.levels and gemData and not (effect.support) and metLevel(gemData, effect.levels) or nil,
 				fromItem = (gem.fromItem or (effect and effect.fromItem)) and true or false,
 			}
 		end
@@ -1403,10 +1455,14 @@ local function applyGemChanges(changes)
 			error("[user] There is no skill group " .. tostring(g), 0)
 		end
 		if not saved[g] then
+			-- Every field of every gem: calculating can write onto gems
+			-- other than the changed one (a minion support sets the minion
+			-- choice on the whole group).
 			local gems = { }
 			for i, gem in ipairs(group.gemList) do
-				gems[i] = { gem = gem, gemId = gem.gemId, skillId = gem.skillId, nameSpec = gem.nameSpec,
-					level = gem.level, quality = gem.quality, enabled = gem.enabled }
+				local fields = { }
+				for k, v in pairs(gem) do fields[k] = v end
+				gems[i] = { gem = gem, fields = fields }
 			end
 			saved[g] = { enabled = group.enabled, count = #group.gemList, gems = gems }
 		end
@@ -1429,8 +1485,8 @@ local function applyGemChanges(changes)
 			for i, old in ipairs(state.gems) do
 				local gem = old.gem
 				group.gemList[i] = gem
-				gem.gemId, gem.skillId, gem.nameSpec = old.gemId, old.skillId, old.nameSpec
-				gem.level, gem.quality, gem.enabled = old.level, old.quality, old.enabled
+				for k in pairs(gem) do gem[k] = nil end
+				for k, v in pairs(old.fields) do gem[k] = v end
 			end
 			build.skillsTab:ProcessSocketGroup(group)
 		end
@@ -1527,21 +1583,38 @@ local OFF = "off"
 -- with bd_with_gems.
 function bd_screen_gems(g, gemIndex, ids, keys)
 	assert(loadedXml, "no build loaded")
-	ensureOriginal()
+	beforeScreen()
 	local group = build.skillsTab.socketGroupList[g]
 	if not group then
 		error("[user] There is no skill group " .. tostring(g), 0)
 	end
 	local calcFunc = build.calcsTab:GetMiscCalculator()
-	local fast = { nodeAlloc = true, requirementsItems = true, requirementsGems = true, skipEHP = false }
+	-- EHP is the slow part of a calculation: skipped when no defence
+	-- number is asked for.
+	local wantsDefence = false
+	for _, key in ipairs(keys) do
+		if key:find("EHP") or key:find("MaximumHit") then wantsDefence = true end
+	end
+	local fast = { nodeAlloc = true, requirementsItems = true, requirementsGems = true, skipEHP = not wantsDefence }
 	local gemList = group.gemList
 	-- Calculating with a gem can leave fields on the instance (a minion
 	-- choice, say), so every field is put back as it was.
 	local old = gemList[gemIndex]
 	local saved = { }
 	for k, v in pairs(old or { }) do saved[k] = v end
+	-- The other gems too: a minion support sets the minion choice on the
+	-- whole group.
+	local others = { }
+	for i, gem in ipairs(gemList) do
+		if i ~= gemIndex then
+			local fields = { }
+			for k, v in pairs(gem) do fields[k] = v end
+			others[gem] = fields
+		end
+	end
 	local out = { }
 	dirty = true
+	screensOnly = true
 	local ok, err = pcall(function()
 		for _, id in ipairs(ids) do
 			local gemData = data.gems[id]
@@ -1591,6 +1664,10 @@ function bd_screen_gems(g, gemIndex, ids, keys)
 	else
 		gemList[gemIndex] = nil
 	end
+	for gem, fields in pairs(others) do
+		for k in pairs(gem) do gem[k] = nil end
+		for k, v in pairs(fields) do gem[k] = v end
+	end
 	build.skillsTab:ProcessSocketGroup(group)
 	build.buildFlag = true
 	if not ok then
@@ -1629,7 +1706,25 @@ end
 -- The worn item's explicit mods matched to PoB's mod table (prefix or
 -- suffix, group, tier), and every mod group its base can roll at its item
 -- level that it does not have yet, each at its best tier there.
-local function gearMods(item)
+-- Trade-site stat ids by mod line key for an item category, preferring
+-- the local stat where both exist.
+local function tradeIds(category)
+	queryMods = queryMods or LoadModule("Data/QueryMods.lua")
+	local ids = { }
+	for _, entry in pairs(queryMods.Explicit or { }) do
+		if entry[category] then
+			local text = entry.tradeMod.text
+			local isLocal = text:find("%(Local%)") ~= nil
+			local key = lineKey((text:gsub("%s*%(Local%)", "")))
+			if not ids[key] or isLocal then
+				ids[key] = entry.tradeMod.id
+			end
+		end
+	end
+	return ids
+end
+
+local function gearMods(item, category)
 	local affixes = item.affixes or data.itemMods.Item
 	local ilvl = item.itemLevel or 100
 	local byKey = { }
@@ -1691,6 +1786,7 @@ local function gearMods(item)
 			}
 		end
 	end
+	local tradeById = category and tradeIds(category) or { }
 	local best = { }
 	for modId, mod in pairs(affixes) do
 		if (mod.type == "Prefix" or mod.type == "Suffix") and mod.group and not have[mod.group]
@@ -1708,9 +1804,17 @@ local function gearMods(item)
 			lines[#lines + 1] = itemLib.applyRange(line, 0.5)
 		end
 		local ranges = list({ })
-		for _, line in ipairs(entry.mod) do ranges[#ranges + 1] = line end
+		local trade = list({ })
+		for _, line in ipairs(entry.mod) do
+			ranges[#ranges + 1] = line
+			local id = category and tradeById[lineKey(line)]
+			if id then
+				local lo, hi = lineRange(line)
+				trade[#trade + 1] = { id = id, min = lo and hi and math.min(lo, hi) or nil }
+			end
+		end
 		options[#options + 1] = { id = entry.id, type = entry.mod.type, group = group,
-			level = entry.mod.level, lines = lines, ranges = ranges }
+			level = entry.mod.level, lines = lines, ranges = ranges, trade = trade }
 	end
 	table.sort(options, function(a, b) return a.id < b.id end)
 	return mods, options
@@ -1723,11 +1827,11 @@ function bd_gear_mods()
 	local out = list({ })
 	for _, slot in ipairs(build.itemsTab.orderedSlots) do
 		local slotName = slot.slotName
-		local _, item = gearSlot(slotName)
+		local _, item, tradeCategory, category = gearSlot(slotName)
 		if item and not slotName:find("Swap") and slot:IsShown() and item.rarity ~= "UNIQUE" and item.rarity ~= "RELIC" then
-			local mods, options = gearMods(item)
+			local mods, options = gearMods(item, category)
 			out[#out + 1] = { slot = slotName, name = item.name, base = item.baseName, rarity = item.rarity,
-				itemLevel = item.itemLevel, mods = mods, options = options }
+				itemLevel = item.itemLevel, tradeCategory = tradeCategory, mods = mods, options = options }
 		end
 	end
 	return json.encode(out)
@@ -1756,16 +1860,20 @@ end
 -- swap, PoB's summary and the swapped item's text (for an exact check with
 -- bd_with_item).
 function bd_screen_gear(slotName, swaps)
-	ensureOriginal()
+	beforeScreen()
 	local _, item = gearSlot(slotName)
 	if not item then
 		error("[user] Nothing a trade search can replace is worn in " .. tostring(slotName), 0)
 	end
 	local calcFunc = build.calcsTab:GetMiscCalculator()
+	-- The misc calculator changes nothing in the build. Full DPS is not
+	-- worked out: a screen ranks by the main skill. (Its accelerated mode
+	-- carries item state between calls, so it is not used for items.)
+	screensOnly = screensOnly or not dirty
 	local out = list({ })
 	for i, swap in ipairs(swaps) do
 		local copy = swappedItem(item, swap.remove, swap.add)
-		out[i] = { summary = summarise(calcFunc({ repSlotName = slotName, repItem = copy }, true)), raw = copy:BuildRaw() }
+		out[i] = { summary = summarise(calcFunc({ repSlotName = slotName, repItem = copy })), raw = copy:BuildRaw() }
 	end
 	return out
 end

@@ -6,6 +6,7 @@
 //!   engines, to prove the numbers shown are PoB's.
 //! - [`coach`]: what the numbers mean and what to do, in order.
 //! - [`diagnose`]: what is wrong with a build, each fix measured by PoB.
+//! - [`fixes`]: what to change, in what order, each change measured by PoB.
 //! - [`gear`]: what each gear stat is worth, and a trade search ranked by it.
 //! - [`item`]: whether an item is an upgrade, slot by slot.
 //! - [`overview`]: a build as PoB sees it: stats, assumptions, ignored mods,
@@ -17,6 +18,7 @@
 pub mod audit;
 pub mod coach;
 pub mod diagnose;
+pub mod fixes;
 pub mod gear;
 pub mod item;
 pub mod overview;
@@ -30,6 +32,7 @@ use serde::Serialize;
 pub use audit::{Audit, audit};
 pub use coach::{Brief, brief};
 pub use diagnose::{Diagnosis, Finding, Severity, diagnose};
+pub use fixes::{FixOptions, Fixes, fixes};
 pub use gear::{Gear, SlotValues, TradeOptions, gear, slot_values, trade_url};
 pub use item::{ItemCheck, item_check};
 pub use overview::{Overview, overview};
@@ -57,12 +60,15 @@ pub fn pct(before: f64, after: f64) -> f64 {
 }
 
 /// Damage as the build measures it: Full DPS when it uses Full DPS,
-/// otherwise the main skill's and minions' combined DPS.
+/// otherwise the main skill's and minions' combined DPS, or its hit DPS
+/// when PoB puts none in combined DPS (totems, for one).
 pub fn damage(uses_full_dps: bool, s: &Summary) -> f64 {
     if uses_full_dps {
         s.full_dps
-    } else {
+    } else if s.combined_dps + s.minion_dps > 0.0 {
         s.combined_dps + s.minion_dps
+    } else {
+        s.hit_dps
     }
 }
 

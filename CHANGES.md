@@ -3,6 +3,98 @@
 Running log so any session can pick up where the last stopped.
 Newest first.
 
+## 2026-12-04: Build page rework, M5 and M6: the page and the proof
+
+**Asked:** the Build page answers "what should I change, in what order, and
+what will I get", every fix measured; proof by planted mistakes.
+
+- Build page: one sentence on the biggest problem, then "Do these in this
+  order" (five fixes, the rest folded under "N more"). Each fix says what
+  to do, where, what it gets, what it costs and what it gives up, with
+  "Show the working": the exact change, PoB's numbers before and after,
+  the PoB version and the conditions assumed. The two filler steps, "How
+  your build works", the glossary and the long verdict paragraphs are
+  gone; combat conditions are a flag on the fixes that depend on them.
+- Empty affix slots: a worn rare with two or more empty prefix (or suffix)
+  slots gets one fix that fills them all with the best mods that do not
+  share a stat ("Get a body armour that also has A, B and C"). When that is
+  worth 10 points or more it is the build's problem and ranks first. The
+  best free-slot addition is always weighed, not only when the best swap
+  gives up a resistance.
+- Passive tree for totem builds: the tree plan (and gear values) used
+  combined DPS, which PoB leaves at 0 for totems, so the plan stopped with
+  "no damage". It falls back to hit DPS now.
+- Planted mistakes (`crates/analysis/tests/fixes.rs`): from the Oracle
+  character, a skill gem 5 levels low, its best support swapped for a weak
+  one, a resistance mod removed, the body armour stripped of its prefixes,
+  and a notable swapped for a dead path of the same points. Each must be
+  in the top three fixes. A second test checks that every fix shown has
+  PoB's before and after and that they differ.
+
+**Checked:** both tests pass (`--include-ignored`, about 3 minutes);
+clippy clean with `-D warnings`; workspace and UI tests pass.
+Run times with the tree stage are being re-measured on every fixture.
+Could not check: real poe.ninja characters. Its builds and character
+endpoints are internal and not for third-party use (its API docs say so),
+and GGG has no PoE2 ladder API, so those fixtures need codes from you.
+Windows-only behaviour (the installer, overlay hotkeys) is not run here.
+Exchange prices were offline in these runs.
+
+## 2026-12-04: Build page rework, M3 and M4: measured fixes, scored and ranked
+
+- New `analysis::fixes` (and `mirrorbound-cli fixes`): real changes made on
+  a copy of the build and measured by PoB's full calculation.
+  - Support gems on the main skill: every support PoB says fits, at the
+    highest tier of each family, swapped for the support that costs least
+    to drop. Higher tiers of supports already socketed, in every group that
+    affects the main skill or defence.
+  - Skill gem level (the highest the character's level allows) and quality.
+  - Gear: for each worn rare, every mod its base can roll at its item
+    level, put in place of the mod that costs least to give up ("replace X
+    on your Y with Z"), or in a free prefix or suffix slot. Each comes with
+    a trade search for that base with the new mod.
+  - Spirit over budget: each persistent skill switched off, with the Spirit
+    it frees and what it costs; the cheapest that brings Spirit back to
+    zero is the fix.
+  - Attribute shortfall: the gear mod that covers it, measured; when none
+    does, the page says so.
+  - Passive tree: the plan's best one-step swap, same points, as a second
+    stage (about a minute) so the rest shows first.
+- Quick screens only rank (PoB's own fast calculator); every fix shown is a
+  full PoB calculation. A change is left out when PoB warns about it (not
+  enough mana, an unmet requirement) or when it takes a capped elemental
+  resistance below the cap.
+- Each fix is checked again without the build's combat conditions; when its
+  gain moves, the fix says it depends on them and gives the numbers
+  without.
+- Score: % change in the main skill's damage (its hit DPS for skills PoB
+  gives no DPS, such as Grim Pillars) plus % change in the smaller of Total
+  EHP and smallest max hit, defence counted double when an elemental
+  resistance is uncapped or a max hit is under 60% of the next type. Cost
+  tags: free, gold (respec), currency (priced from the exchange: Uncut
+  Support/Skill/Spirit Gem of the level, Gemcutter's Prism), trade (with a
+  search link). Ranked by score within each tag, cheapest tags first. One
+  fix per gem or item slot and per thing gained; other slots where the
+  same mod gives the same gain are listed on it.
+- Guide files (negative Spirit or four or more switched-off groups) are
+  marked once; their Spirit is not made a fix.
+- Bridge fixes found on the way: swapping an item that grants a skill
+  reordered the skill groups; a minion support wrote its minion choice
+  onto every gem in its group; changing a skill granted by a passive node
+  left PoB's numbers changed. All three are put back now (the node-granted
+  ones are simply not changed). Screens in a row skip the full re-check
+  between them (it is made before anything else and at the end of each
+  batch), and gear screens no longer work out Full DPS.
+
+**Checked:** run time on every fixture and on the Oracle character, 4
+workers: 5 to 46 s, all under a minute (the tree stage adds about a
+minute, run after). The gear screen equals PoB's full calculation for
+several swaps in a row; gem screens agree with settled results; every
+build restores byte-identical. Could not check: exchange prices offline in
+these runs (the costs then say "no exchange price"); poe.ninja's ladder
+page is behind a browser challenge, so the real-character fixtures are
+not in yet.
+
 ## 2026-12-04: Build page rework, M2: gem changes in the PoB bridge
 
 - The bridge can now change gems on a copy of the build and let PoB

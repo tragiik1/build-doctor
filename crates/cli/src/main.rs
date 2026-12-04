@@ -6,6 +6,7 @@ mod check;
 mod coach;
 mod conditions;
 mod diagnose;
+mod fixes;
 mod fixtures;
 mod gear;
 mod item;
@@ -85,6 +86,26 @@ enum Command {
         pob: String,
         #[arg(long)]
         jobs: Option<usize>,
+    },
+
+    /// What to change on the character, in what order: real changes (gems,
+    /// gear mods, passive tree) each measured by PoB.
+    Fixes {
+        /// A PoB code, a path to a code or XML file, or a build link.
+        build: String,
+        #[arg(long, default_value = PINNED_POB)]
+        pob: String,
+        #[arg(long)]
+        jobs: Option<usize>,
+        /// Trade league, for gear search links and gem prices.
+        #[arg(long)]
+        league: Option<String>,
+        /// Also search the passive tree (about a minute more).
+        #[arg(long)]
+        tree: bool,
+        /// Skip the exchange prices (no network).
+        #[arg(long)]
+        offline: bool,
     },
 
     /// Proves the numbers: redoes every what-if the diagnosis and the
@@ -471,6 +492,11 @@ fn run(cli: Cli) -> AnyResult<ExitCode> {
                 return print_json(&brief);
             }
             return coach::run(&brief);
+        }
+        Command::Fixes { build, pob, jobs, league, tree, offline } => {
+            let pool = pob::Pool::new(&installed(&data, &pob)?, jobs.unwrap_or_else(default_jobs))?;
+            let xml = pob::input::read_build(&build)?;
+            return fixes::run(&pool, &xml, data.root(), league, tree, offline, cli.json);
         }
         Command::Audit {
             build,

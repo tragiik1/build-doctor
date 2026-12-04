@@ -18,6 +18,8 @@ pub struct WornMods {
     pub base: String,
     pub rarity: String,
     pub item_level: Option<u32>,
+    /// The trade site's category for the slot ("armour.chest").
+    pub trade_category: Option<String>,
     pub mods: Vec<WornMod>,
     /// Mod groups the base can roll at its item level that the item does
     /// not have, each at its best tier there.
@@ -55,6 +57,15 @@ pub struct ModOption {
     pub lines: Vec<String>,
     /// The tier's lines with their roll ranges.
     pub ranges: Vec<String>,
+    /// The trade site's stats for the lines it lists, with the tier's lowest roll.
+    #[serde(default)]
+    pub trade: Vec<TradeStat>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TradeStat {
+    pub id: String,
+    pub min: Option<f64>,
 }
 
 /// A swap to screen: explicit lines taken out, lines put in.
@@ -82,7 +93,8 @@ impl Engine {
         serde_json::from_str(&json).map_err(|e| Error::Pob(format!("gear mods: {e}")))
     }
 
-    /// Screens mod swaps on the item in `slot` with PoB's fast calculator.
+    /// Screens mod swaps on the item in `slot` with PoB's fast calculator
+    /// (main skill only: Full DPS is not worked out).
     pub fn screen_gear(&self, slot: &str, swaps: &[ModSwap]) -> Result<Vec<ScreenedSwap>> {
         let list = self.lua.create_table()?;
         for (i, swap) in swaps.iter().enumerate() {
@@ -133,19 +145,28 @@ mod tests {
         let matched: usize = worn.iter().map(|w| w.mods.iter().filter(|m| m.id.is_some()).count()).sum();
         let all: usize = worn.iter().map(|w| w.mods.len()).sum();
         assert!(matched * 10 >= all * 9, "{matched} of {all} mods matched");
+        let options: Vec<&ModOption> = worn.iter().flat_map(|w| &w.options).collect();
+        let traded = options.iter().filter(|o| !o.trade.is_empty()).count();
+        assert!(traded * 10 >= options.len() * 7, "{traded} of {} options have a trade stat", options.len());
         let item = worn.iter().find(|w| !w.mods.is_empty() && !w.options.is_empty()).unwrap();
-        let swap = ModSwap {
-            remove: item.mods[0].lines.clone(),
-            add: item.options[0].lines.clone(),
-        };
-        let screened = e.screen_gear(&item.slot, std::slice::from_ref(&swap)).unwrap();
+        // Several swaps in one screen: each must match its own full
+        // calculation, not carry state from the one before.
+        let swaps: Vec<ModSwap> = item
+            .options
+            .iter()
+            .take(3)
+            .map(|o| ModSwap { remove: item.mods[0].lines.clone(), add: o.lines.clone() })
+            .collect();
+        let screened = e.screen_gear(&item.slot, &swaps).unwrap();
         assert_eq!(e.ensure_original().unwrap(), original.xml);
-        let (calc, _) = e.with_item(&screened[0].raw, &item.slot).unwrap();
-        let exact = Summary::from_stats(&calc.stats);
         // The build file stores 14 significant digits.
         let same = |a: f64, b: f64| (a - b).abs() <= b.abs() * 1e-9;
-        assert!(same(screened[0].summary.ehp, exact.ehp));
-        assert!(same(screened[0].summary.min_hit, exact.min_hit));
-        assert!(same(screened[0].summary.full_dps, exact.full_dps));
+        for s in &screened {
+            let (calc, _) = e.with_item(&s.raw, &item.slot).unwrap();
+            let exact = Summary::from_stats(&calc.stats);
+            assert!(same(s.summary.ehp, exact.ehp));
+            assert!(same(s.summary.min_hit, exact.min_hit));
+            assert!(same(s.summary.combined_dps, exact.combined_dps));
+        }
     }
 }

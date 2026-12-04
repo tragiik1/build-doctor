@@ -273,7 +273,7 @@ fn round_significant(v: f64, digits: i32) -> f64 {
 /// Percent-encodes a query value: everything but unreserved characters and
 /// the sub-delimiters that carry no meaning in a query (RFC 3986), so the
 /// link stays short. `&`, `=`, `+`, `#` and `%` are always encoded.
-fn encode(text: &str) -> String {
+pub(crate) fn encode(text: &str) -> String {
     let mut out = String::with_capacity(text.len() * 2);
     for b in text.bytes() {
         if b.is_ascii_alphanumeric() || b"-_.~:,@!$'()*;/".contains(&b) {

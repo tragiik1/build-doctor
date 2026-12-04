@@ -58,6 +58,16 @@ pub struct Gem {
     pub gem_type: Option<String>,
     /// Character level the gem's current level needs.
     pub req_level: Option<u32>,
+    /// The character level each gem level needs (index 0 is level 1).
+    #[serde(default)]
+    pub level_reqs: Vec<u32>,
+    /// The highest level the character can use now: level and attribute
+    /// requirements met (skill gems only).
+    #[serde(default)]
+    pub met_level: Option<u32>,
+    /// A persistent skill: it reserves Spirit while it is on.
+    #[serde(default)]
+    pub persistent: bool,
     pub from_item: bool,
 }
 
@@ -147,7 +157,8 @@ impl Engine {
     /// calculator (the one its gem picker sorts by): each id is tried as gem
     /// `gem` of `group` (or as an added gem when `gem` is past the end);
     /// [`SCREEN_OFF`] tries the group without that gem.
-    /// Minion values are asked for as "Minion.<key>". A screen only ranks;
+    /// Minion values are asked for as "Minion.<key>". EHP is only worked out
+    /// when an EHP or max hit key is asked for. A screen only ranks;
     /// confirm with [`Engine::with_gems`].
     pub fn screen_gems(
         &self,

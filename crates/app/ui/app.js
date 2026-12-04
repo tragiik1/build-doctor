@@ -20,6 +20,7 @@ const state = {
   maximized: false,      // the window fills the screen: the middle window button restores
   view: "brief",         // brief | ask | diagnosis | gear | item | plan | realistic | stats
   brief: null,           // { status: "running" | "done" | "error", result, error }
+  fixes: null,           // { status: "running" | "done" | "error", result, error, tree: "running" | "done" | "error" }
   overview: null,
   diagnosis: null,       // { status: "running" | "done" | "error", result, error }
   itemText: "",
@@ -324,6 +325,17 @@ async function runDiagnosis() {
   const current = () => seq === state.loadSeq;
   state.diagnosis = { status: "running" };
   state.brief = { status: "running" };
+  state.fixes = { status: "running" };
+  // The Build page's fixes first: it is the page a build opens on.
+  try {
+    const result = await invoke("fixes", { league: state.trade.league.trim() || null });
+    if (!current()) return;
+    state.fixes = { status: "done", result, tree: "running" };
+  } catch (err) {
+    if (!current()) return;
+    state.fixes = { status: "error", error: String(err) };
+  }
+  render();
   try {
     const result = await invoke("diagnose");
     if (!current()) return;
@@ -349,6 +361,16 @@ async function runDiagnosis() {
     // The brief stands without the realistic numbers.
   }
   if (current()) await refreshBrief(current);
+  // The passive tree swap last: it is the slow search.
+  if (current() && state.fixes?.status === "done") {
+    try {
+      const result = await invoke("tree_fix");
+      if (current()) state.fixes = { status: "done", result, tree: "done" };
+    } catch (err) {
+      if (current()) state.fixes = { ...state.fixes, tree: "error", treeError: String(err) };
+    }
+    if (current()) render();
+  }
 }
 
 async function refreshBrief(current) {
@@ -663,6 +685,7 @@ function resetBuild() {
   state.changes = null;
   state.diagnosis = null;
   state.brief = null;
+  state.fixes = null;
   state.realistic = null;
   state.plan = null;
   state.game = {};
@@ -1052,63 +1075,116 @@ function stat(group, name) {
   return null;
 }
 
-// The coach: what the numbers mean and what to do, in order.
+// The Build page: what to change on the character, in what order, and what
+// each change gives, every number measured by Path of Building.
 
-const TERMS = [
-  ["Max hit", "The biggest single hit of one damage type you survive from full, as Path of Building calculates it against the enemy set in its configuration."],
-  ["Total EHP", "Path of Building's effective hit pool: one number for how much damage it takes to kill you, counting life, energy shield and mitigation."],
-  ["Full DPS", "Damage per second of every skill the build includes in Full DPS, added together. Builds without it use the main skill's DPS."],
-  ["Conditions", "Settings in Path of Building that say a combat state is always true, such as an enemy being shocked. They only count if you keep them up."],
-  ["Resistance penalty", "From the endgame on, the game lowers your elemental resistances by 60%, so gear has to make up for it."],
-  ["Spirit", "The resource that pays for persistent skills: auras, buffs and permanent minions."],
-];
+const FIXES_SHOWN = 5;
+
+function costText(c) {
+  const price = c.divines != null ? `, about ${fmt(c.divines)} div each on the exchange` : ", no exchange price";
+  switch (c.tag) {
+    case "free": return c.item ? `Free: ${esc(c.item)}` : "Free: a gem you have, or a skill switched off";
+    case "gold": return "Gold, for the passive respec";
+    case "currency": return `${esc(c.item ?? "Currency")}${price}`;
+    case "trade": return `Trade site${c.item ? `: a ${esc(c.item)} with the new mod` : ""} (not priced)`;
+    default: return "Farmed or crafted (not priced)";
+  }
+}
+
+function gainText(f, label) {
+  const parts = [];
+  if (Math.abs(f.damagePct) >= 0.05) parts.push(`<span class="${tone(f.damagePct)}">${signed(f.damagePct)}</span> main skill ${esc(label)}`);
+  if (Math.abs(f.defencePct) >= 0.05) parts.push(`<span class="${tone(f.defencePct)}">${signed(f.defencePct)}</span> defence`);
+  return parts.length ? parts.join(", ") : "No change in damage or defence";
+}
+
+// PoB's numbers before and after, each with a few words on what it is.
+function workingTable(f, label) {
+  const w = f.working;
+  const damage = (s) => label === "DPS" ? s.combinedDps + s.minionDps : s.hitDps;
+  const rows = [
+    [`Main skill ${label}`, "damage per second of the build's main skill", damage(w.before), damage(w.after)],
+    ["Total EHP", "how much damage it takes to kill you, counting life, energy shield and mitigation", w.before.ehp, w.after.ehp],
+    ["Smallest max hit", "the biggest single hit you survive, of the damage type you are weakest to", w.before.minHit, w.after.minHit],
+  ];
+  return `<table class="data working-table">
+    <tr><th></th><th class="num">Before</th><th class="num">After</th><th class="num"></th></tr>
+    ${rows.map(([name, what, a, b]) => `<tr><td>${name} <span class="faint">(${what})</span></td><td class="num">${fmt(a)}</td><td class="num">${fmt(b)}</td><td class="num"><span class="${tone(pct(a, b))}">${signed(pct(a, b))}</span></td></tr>`).join("")}
+  </table>`;
+}
+
+function renderFix(f, i, r) {
+  const facts = [
+    ["Where", esc(f.place)],
+    ["You get", gainText(f, r.damageLabel)],
+    ["Costs", costText(f.cost)],
+    f.lose ? ["You give up", esc(f.lose)] : null,
+  ].filter(Boolean);
+  const choices = f.choices?.length ? `<table class="data choices-table">
+      <tr><th>Persistent skill</th><th class="num">Spirit freed</th><th class="num">Damage</th><th class="num">Defence</th></tr>
+      ${f.choices.map((c) => `<tr><td>${esc(c.skill)}</td><td class="num">${fmt(c.spirit)}</td><td class="num"><span class="${tone(c.damagePct)}">${signed(c.damagePct)}</span></td><td class="num"><span class="${tone(c.defencePct)}">${signed(c.defencePct)}</span></td></tr>`).join("")}
+    </table>` : "";
+  const assumed = f.working.assumed.length
+    ? `<p class="faint">Measured with ${f.working.assumed.length} combat condition${f.working.assumed.length === 1 ? "" : "s"} set in Path of Building: ${esc(f.working.assumed.join("; "))}.</p>`
+    : `<p class="faint">No combat conditions set in Path of Building.</p>`;
+  return `<li class="plan-step fix">
+    <div class="step-n">${i + 1}</div>
+    <div class="step-body">
+      <h3>${esc(f.action)}</h3>
+      <dl class="fix-facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
+      ${f.depends ? `<p class="fix-flag">${esc(f.depends)}</p>` : ""}
+      ${f.also?.length ? `<p class="faint fix-also">The same gain on: ${esc(f.also.join(", "))}.</p>` : ""}
+      ${choices}
+      <div class="step-actions">
+        <details class="step-why"><summary>Show the working</summary>
+          <p><span class="faint">Change:</span> ${esc(f.working.change)}</p>
+          ${workingTable(f, r.damageLabel)}
+          <p class="faint">Path of Building ${esc(f.working.pobVersion)}, full calculation on a copy of your build.</p>
+          ${assumed}
+        </details>
+        ${f.tradeUrl ? `<button class="link step-source" data-open="${esc(f.tradeUrl)}">Search the trade site</button>` : ""}
+      </div>
+    </div>
+  </li>`;
+}
 
 function renderBrief() {
   const head = `
     <div class="page-head"><div>
       <h1>Build</h1>
     </div></div>`;
+  const f = state.fixes;
+  if (!f || f.status === "running") {
+    return head + renderChanges() + loader("Measuring changes on your build", "Path of Building tries support gems, gem levels and gear mods on a copy of your build and measures each one. Under a minute.") + skeleton(4);
+  }
+  if (f.status === "error") {
+    return head + renderChanges() + `<div class="panel"><div class="panel-body" style="padding-top:16px"><p class="muted" style="margin:0 0 10px">The fixes could not be worked out. The other pages still work.</p><div class="error" style="margin:0">${esc(f.error)}</div></div></div>`;
+  }
+  const r = f.result;
+  const guide = r.guide ? `<p class="note guide-note">This looks like a guide file with every option on; results assume you run all of it.</p>` : "";
+  const problem = `<div class="panel brief-verdict lead"><div class="panel-body"><p>${esc(r.problem)}</p></div></div>`;
+  const shown = r.fixes.slice(0, FIXES_SHOWN);
+  const rest = r.fixes.slice(FIXES_SHOWN);
+  const treeNote = f.tree === "running" ? "Searching the passive tree for a swap…"
+    : f.tree === "error" ? "The passive tree search did not finish." : "";
+  const list = r.fixes.length
+    ? `<div class="section-head"><h2>Do these in this order</h2>${treeNote ? `<span class="meta">${treeNote}</span>` : ""}</div>
+      <ol class="panel plan-steps">${shown.map((x, i) => renderFix(x, i, r)).join("")}</ol>
+      ${rest.length ? `<details class="more-fixes"><summary>${rest.length} more</summary><ol class="panel plan-steps">${rest.map((x, i) => renderFix(x, i + FIXES_SHOWN, r)).join("")}</ol></details>` : ""}`
+    : `<div class="section-head"><h2>Do these in this order</h2>${treeNote ? `<span class="meta">${treeNote}</span>` : ""}</div>
+      <div class="panel"><div class="panel-body"><p class="muted" style="margin:0">No change Path of Building measured gives a score of 2 or more, so nothing is suggested.</p></div></div>`;
+  const rule = `<p class="faint score-rule">${esc(r.scoreRule)} Cheapest first: free, then gold, then currency, then trade.</p>`;
+  const unfixed = r.unfixed.length ? `<div class="panel"><div class="panel-body">${r.unfixed.map((u) => `<p class="muted" style="margin:0 0 6px">${esc(u)}</p>`).join("")}</div></div>` : "";
   const b = state.brief;
-  if (!b || b.status === "running") {
-    return head + loader("Working out your plan", "Path of Building is testing fixes, skill levels and combat conditions on your build. About half a minute.") + skeleton(4);
-  }
-  if (b.status === "error") {
-    return head + `<div class="panel"><div class="panel-body" style="padding-top:16px"><p class="muted" style="margin:0 0 10px">The plan could not be worked out. The other pages still work.</p><div class="error" style="margin:0">${esc(b.error)}</div></div></div>`;
-  }
-  const r = b.result;
-  const changed = renderChanges();
-  const verdict = `<div class="panel brief-verdict lead"><div class="panel-body">${r.verdict.map((v) => `<p>${esc(v)}</p>`).join("")}</div></div>`;
-  const steps = `<div class="section-head"><h2>What to do, in order</h2>${b.withRealistic ? "" : `<span class="meta">Adding the realistic numbers…</span>`}</div>
-    <ol class="panel plan-steps">${r.steps.map((s, i) => `
-      <li class="plan-step">
-        <div class="step-n">${i + 1}</div>
-        <div class="step-body">
-          <h3>${esc(s.title)}</h3>
-          <p class="step-how">${esc(s.how)}</p>
-          ${s.gain ? `<p class="step-gain"><span class="faint">Path of Building:</span> ${esc(s.gain)}</p>` : ""}
-          <div class="step-actions">
-            <details class="step-why"><summary>Why</summary><p>${esc(s.why)}</p></details>
-            ${s.source ? `<button class="link step-source" data-open="${esc(s.source.url)}">${esc(s.source.label)}</button>` : ""}
-            ${s.tool ? `<button class="btn small" data-view="${s.tool}">Open ${esc(PAGES[s.tool])}</button>` : ""}
-          </div>
-        </div>
-      </li>`).join("")}
-    </ol>`;
-  const points = (title, list) => `<div class="panel"><div class="panel-head"><h2>${title}</h2></div><div class="panel-body">
-    ${list.map((p) => `<div class="point"><div class="point-title">${esc(p.title)}</div><div class="muted">${esc(p.text)}</div></div>`).join("")}
-  </div></div>`;
-  const how = `<div class="section-head"><h2>How your build works</h2></div>
-    <div class="grid cols-2">${points("Damage", r.damage)}${points("Defence", r.defence)}</div>`;
-  const terms = `<details class="terms"><summary>What the terms mean</summary><dl>${TERMS.map(([t, d]) => `<dt>${t}</dt><dd>${esc(d)}</dd>`).join("")}</dl></details>`;
-  const search = r.search ? `<div class="panel search-panel">
+  const search = b?.status === "done" && b.result.search ? `<div class="panel search-panel">
       <div class="search-body">
         <div class="search-label">Vendor and stash search</div>
-        <code class="search-code selectable">${esc(r.search.text)}</code>
-        <div class="faint search-finds">Highlights ${esc(r.search.finds.join(", "))}. Paste it into the game's search (Ctrl+F); in game, Ctrl+Shift+F copies it too.</div>
+        <code class="search-code selectable">${esc(b.result.search.text)}</code>
+        <div class="faint search-finds">Highlights ${esc(b.result.search.finds.join(", "))}. Paste it into the game's search (Ctrl+F); in game, Ctrl+Shift+F copies it too.</div>
       </div>
       <button class="btn small" data-action="copy-search">${state.searchCopied ? "Copied" : "Copy"}</button>
     </div>` : "";
-  return head + changed + verdict + steps + search + how + terms;
+  return head + renderChanges() + guide + problem + list + rule + unfixed + search;
 }
 
 // After a reload: every shown number that changed since the version before.
