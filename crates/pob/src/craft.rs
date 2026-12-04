@@ -142,20 +142,33 @@ mod tests {
         let original = e.load(&fixture("1B7QzZH4WI31.xml")).unwrap();
         let worn = e.gear_mods().unwrap();
         assert!(!worn.is_empty());
-        let matched: usize = worn.iter().map(|w| w.mods.iter().filter(|m| m.id.is_some()).count()).sum();
+        let matched: usize = worn
+            .iter()
+            .map(|w| w.mods.iter().filter(|m| m.id.is_some()).count())
+            .sum();
         let all: usize = worn.iter().map(|w| w.mods.len()).sum();
         assert!(matched * 10 >= all * 9, "{matched} of {all} mods matched");
         let options: Vec<&ModOption> = worn.iter().flat_map(|w| &w.options).collect();
         let traded = options.iter().filter(|o| !o.trade.is_empty()).count();
-        assert!(traded * 10 >= options.len() * 7, "{traded} of {} options have a trade stat", options.len());
-        let item = worn.iter().find(|w| !w.mods.is_empty() && !w.options.is_empty()).unwrap();
+        assert!(
+            traded * 10 >= options.len() * 7,
+            "{traded} of {} options have a trade stat",
+            options.len()
+        );
+        let item = worn
+            .iter()
+            .find(|w| !w.mods.is_empty() && !w.options.is_empty())
+            .unwrap();
         // Several swaps in one screen: each must match its own full
         // calculation, not carry state from the one before.
         let swaps: Vec<ModSwap> = item
             .options
             .iter()
             .take(3)
-            .map(|o| ModSwap { remove: item.mods[0].lines.clone(), add: o.lines.clone() })
+            .map(|o| ModSwap {
+                remove: item.mods[0].lines.clone(),
+                add: o.lines.clone(),
+            })
             .collect();
         let screened = e.screen_gear(&item.slot, &swaps).unwrap();
         assert_eq!(e.ensure_original().unwrap(), original.xml);

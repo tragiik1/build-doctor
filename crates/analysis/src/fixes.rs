@@ -9,8 +9,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
 use pob::{
-    GemChange, GemGroup, ModOption, ModSwap, Outputs, Pool, SCREEN_OFF, Summary, SupportInfo, TradeStat,
-    WornMods,
+    GemChange, GemGroup, ModOption, ModSwap, Outputs, Pool, SCREEN_OFF, Summary, SupportInfo,
+    TradeStat, WornMods,
 };
 use serde::Serialize;
 
@@ -22,7 +22,7 @@ const AFFIXES: usize = 3;
 pub const MIN_SCORE: f64 = 2.0;
 /// Empty affix slots on a worn rare count as a problem when filling them
 /// scores at least this.
-const EMPTY_SLOTS: f64 = 10.0;
+const EMPTY_SLOTS: f64 = 20.0;
 /// A max hit under this share of the next lowest type is a clear weak point.
 const WEAK_HIT: f64 = 0.6;
 /// Screened changes confirmed per skill group, and per gear slot.
@@ -37,13 +37,17 @@ const SCREEN_CHUNK: usize = 16;
 /// differs by more than this share of the gain (and by more than MIN_SCORE).
 const CONDITION_SHARE: f64 = 0.25;
 /// Fixes checked against the build without its combat conditions.
-const CONDITION_CHECKED: usize = 5;
+const CONDITION_CHECKED: usize = 8;
 /// Disabled skill groups that mark a build file as a guide.
 const GUIDE_GROUPS: usize = 4;
 
 const RESISTANCES: [&str; 3] = ["Fire", "Cold", "Lightning"];
 const HIT_TYPES: [&str; 5] = ["Physical", "Fire", "Cold", "Lightning", "Chaos"];
-const ATTRIBUTES: [(&str, &str); 3] = [("Str", "Strength"), ("Dex", "Dexterity"), ("Int", "Intelligence")];
+const ATTRIBUTES: [(&str, &str); 3] = [
+    ("Str", "Strength"),
+    ("Dex", "Dexterity"),
+    ("Int", "Intelligence"),
+];
 
 const SCREEN_KEYS: &[&str] = &[
     "CombinedDPS",
@@ -175,6 +179,17 @@ pub struct Fix {
     /// Set when the gain depends on the combat conditions set in PoB.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub depends: Option<String>,
+    /// The score without the combat conditions, when it differs: such a
+    /// fix ranks by the smaller of the two.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub score_without: Option<f64>,
+    /// For a problem fix: the stat it fixes, before and after ("Cold
+    /// Resistance 55% → 75% (cap 75%)").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resolves: Option<String>,
+    /// Something PoB's numbers cannot tell (a keystone dropped).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub caution: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trade_url: Option<String>,
     /// Other places the same change gives the same gain (within 5%).
@@ -297,10 +312,47 @@ struct Measured {
     warnings: Vec<String>,
     /// Fire, cold and lightning resistance with the change.
     resists: [f64; 3],
+    /// Strength, Dexterity and Intelligence with the change, and what the
+    /// gems and gear need.
+    attributes: [(f64, f64); 3],
 }
 
 fn resists(stats: &pob::StatSheet) -> [f64; 3] {
     RESISTANCES.map(|e| stats.player(&format!("{e}Resist")).unwrap_or(0.0))
+}
+
+/// A problem fix's stat before and after.
+fn resolves(
+    c: &Candidate,
+    m: &Measured,
+    start: &pob::StatSheet,
+    caps: &[f64; 3],
+) -> Option<String> {
+    let problem = c.problem.as_deref()?;
+    if let Some(i) = RESISTANCES
+        .iter()
+        .position(|e| problem == format!("{e} Resistance"))
+    {
+        let max = caps[i];
+        return Some(format!(
+            "{problem} {:.0}% → {:.0}% (cap {max:.0}%)",
+            resists(start)[i],
+            m.resists[i]
+        ));
+    }
+    let i = ATTRIBUTES.iter().position(|(_, name)| *name == problem)?;
+    let (now, _) = attributes(start)[i];
+    let (after, need) = m.attributes[i];
+    Some(format!("{problem} {now:.0} → {after:.0} (needs {need:.0})"))
+}
+
+fn attributes(stats: &pob::StatSheet) -> [(f64, f64); 3] {
+    ATTRIBUTES.map(|(k, _)| {
+        (
+            stats.player(k).unwrap_or(0.0),
+            stats.player(&format!("Req{k}")).unwrap_or(0.0),
+        )
+    })
 }
 
 /// A warning with its numbers taken out, so "needs 120 Strength" and
@@ -347,23 +399,32 @@ pub fn fixes(
 
     let keys = read_keys();
     let read = pool
-        .map(&original.xml, Some(&original.stats), vec![()], move |e, ()| {
-            let groups = e.gem_groups()?;
-            let ids: BTreeSet<&str> = groups
-                .iter()
-                .flat_map(|g| g.supportable.iter().map(String::as_str))
-                .chain(groups.iter().flat_map(|g| g.gems.iter().filter_map(|x| x.id.as_deref())))
-                .collect();
-            let supports = e.support_info(&ids.into_iter().collect::<Vec<_>>())?;
-            let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
-            Ok(Read {
-                gear: e.gear_mods()?,
-                outputs: e.outputs(&keys)?,
-                warnings: e.warnings()?,
-                groups,
-                supports,
-            })
-        })?
+        .map(
+            &original.xml,
+            Some(&original.stats),
+            vec![()],
+            move |e, ()| {
+                let groups = e.gem_groups()?;
+                let ids: BTreeSet<&str> = groups
+                    .iter()
+                    .flat_map(|g| g.supportable.iter().map(String::as_str))
+                    .chain(
+                        groups
+                            .iter()
+                            .flat_map(|g| g.gems.iter().filter_map(|x| x.id.as_deref())),
+                    )
+                    .collect();
+                let supports = e.support_info(&ids.into_iter().collect::<Vec<_>>())?;
+                let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
+                Ok(Read {
+                    gear: e.gear_mods()?,
+                    outputs: e.outputs(&keys)?,
+                    warnings: e.warnings()?,
+                    groups,
+                    supports,
+                })
+            },
+        )?
         .pop()
         .expect("one item in, one out");
     let out = |k: &str| read.outputs.get(k).copied().unwrap_or(0.0);
@@ -371,7 +432,11 @@ pub fn fixes(
     let conditions = conditions(&original.assumptions);
     let assumed: Vec<String> = conditions.iter().map(|c| c.label.clone()).collect();
     let spirit_free = out("SpiritUnreserved");
-    let disabled = read.groups.iter().filter(|g| !g.enabled && !g.source).count();
+    let disabled = read
+        .groups
+        .iter()
+        .filter(|g| !g.enabled && !g.source)
+        .count();
     let guide = spirit_free < 0.0 || disabled >= GUIDE_GROUPS;
 
     // The build's problems, measured.
@@ -384,7 +449,12 @@ pub fn fixes(
         .collect();
     let mut hits: Vec<(&str, f64)> = HIT_TYPES
         .iter()
-        .filter_map(|t| original.stats.player(&format!("{t}MaximumHitTaken")).map(|v| (*t, v)))
+        .filter_map(|t| {
+            original
+                .stats
+                .player(&format!("{t}MaximumHitTaken"))
+                .map(|v| (*t, v))
+        })
         .collect();
     hits.sort_by(|a, b| a.1.total_cmp(&b.1));
     let weak_hit = match hits.as_slice() {
@@ -400,7 +470,12 @@ pub fn fixes(
         .collect();
     let mut wanted: Vec<Wanted> = short
         .iter()
-        .map(|(_, name, gap)| Wanted { name: name.to_string(), with: "all Attributes", kind: FixKind::Attribute, gap: *gap })
+        .map(|(_, name, gap)| Wanted {
+            name: name.to_string(),
+            with: "all Attributes",
+            kind: FixKind::Attribute,
+            gap: *gap,
+        })
         .collect();
     wanted.extend(uncapped.iter().map(|(e, _, missing)| Wanted {
         name: format!("{e} Resistance"),
@@ -435,12 +510,22 @@ pub fn fixes(
         })
         .collect();
     screened += probes.len();
-    let probed = pool.map(&original.xml, Some(&original.stats), probes.clone(), |e, (g, i, ids)| {
-        let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
-        e.screen_gems(g, i, &ids, SCREEN_KEYS)
-    })?;
+    let probed = pool.map(
+        &original.xml,
+        Some(&original.stats),
+        probes.clone(),
+        |e, (g, i, ids)| {
+            let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+            e.screen_gems(g, i, &ids, SCREEN_KEYS)
+        },
+    )?;
     // Groups granted by an item or a passive node cannot be changed.
-    let mut relevant: BTreeSet<usize> = read.groups.iter().filter(|g| g.main && g.enabled && !g.source).map(|g| g.index).collect();
+    let mut relevant: BTreeSet<usize> = read
+        .groups
+        .iter()
+        .filter(|g| g.main && g.enabled && !g.source)
+        .map(|g| g.index)
+        .collect();
     for ((g, _, _), result) in probes.iter().zip(&probed) {
         let off = result.get(SCREEN_OFF).map(screened_summary);
         if off.is_some_and(|o| scale.score(&before, &o).abs() >= RELEVANT) {
@@ -452,20 +537,23 @@ pub fn fixes(
     // removals.
     let level = build.level.unwrap_or(100);
     let plans = support_plans(&read, &relevant);
-    let gem_jobs: Vec<(usize, usize, Vec<String>)> = plans
-        .iter()
-        .flat_map(|p| p.screens.clone())
-        .collect();
+    let gem_jobs: Vec<(usize, usize, Vec<String>)> =
+        plans.iter().flat_map(|p| p.screens.clone()).collect();
     screened += gem_jobs.iter().map(|j| j.2.len()).sum::<usize>();
     let adds_at: BTreeSet<(usize, usize)> = plans.iter().map(|p| (p.group, p.add_at)).collect();
     let jobs: Vec<(usize, usize, Vec<String>, bool)> = gem_jobs
         .iter()
         .map(|(g, i, ids)| (*g, *i, ids.clone(), adds_at.contains(&(*g, *i))))
         .collect();
-    let gem_results = pool.map(&original.xml, Some(&original.stats), jobs, |e, (g, i, ids, add)| {
-        let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
-        e.screen_gems(g, i, &ids, if add { DAMAGE_KEYS } else { SCREEN_KEYS })
-    })?;
+    let gem_results = pool.map(
+        &original.xml,
+        Some(&original.stats),
+        jobs,
+        |e, (g, i, ids, add)| {
+            let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+            e.screen_gems(g, i, &ids, if add { DAMAGE_KEYS } else { SCREEN_KEYS })
+        },
+    )?;
     let mut screens: BTreeMap<(usize, usize, String), Summary> = BTreeMap::new();
     for ((g, i, _), result) in gem_jobs.iter().zip(gem_results) {
         let add = adds_at.contains(&(*g, *i));
@@ -480,7 +568,9 @@ pub fn fixes(
     }
     let mut candidates: Vec<Candidate> = Vec::new();
     for p in &plans {
-        candidates.extend(support_candidates(p, &screens, &read, &scale, &before, options));
+        candidates.extend(support_candidates(
+            p, &screens, &read, &scale, &before, options,
+        ));
     }
     candidates.extend(gem_candidates(&read, &relevant, level, options));
 
@@ -494,22 +584,49 @@ pub fn fixes(
             let mut swaps: Vec<ModSwap> = w
                 .mods
                 .iter()
-                .map(|m| ModSwap { remove: m.lines.clone(), add: Vec::new() })
+                .map(|m| ModSwap {
+                    remove: m.lines.clone(),
+                    add: Vec::new(),
+                })
                 .collect();
-            swaps.extend(w.options.iter().map(|o| ModSwap { remove: Vec::new(), add: o.lines.clone() }));
+            swaps.extend(w.options.iter().map(|o| ModSwap {
+                remove: Vec::new(),
+                add: o.lines.clone(),
+            }));
             (w.slot.clone(), swaps)
         })
         .collect();
     screened += gear_jobs.iter().map(|j| j.1.len()).sum::<usize>();
-    let gear_results = pool.map(&original.xml, Some(&original.stats), gear_jobs.clone(), |e, (slot, swaps)| {
-        e.screen_gear(&slot, &swaps)
-    })?;
-    let pairs = gear_pairs(&read.gear, &gear_jobs, &gear_results, &scale, &before, &wanted);
+    let gear_results = pool.map(
+        &original.xml,
+        Some(&original.stats),
+        gear_jobs.clone(),
+        |e, (slot, swaps)| e.screen_gear(&slot, &swaps),
+    )?;
+    let pairs = gear_pairs(
+        &read.gear,
+        &gear_jobs,
+        &gear_results,
+        &scale,
+        &before,
+        &wanted,
+    );
     screened += pairs.iter().map(|p| p.1.len()).sum::<usize>();
-    let pair_results = pool.map(&original.xml, Some(&original.stats), pairs.clone(), |e, (slot, swaps)| {
-        e.screen_gear(&slot, &swaps)
-    })?;
-    candidates.extend(gear_candidates(&read.gear, &pairs, &pair_results, &scale, &before, &wanted, options));
+    let pair_results = pool.map(
+        &original.xml,
+        Some(&original.stats),
+        pairs.clone(),
+        |e, (slot, swaps)| e.screen_gear(&slot, &swaps),
+    )?;
+    candidates.extend(gear_candidates(
+        &read.gear,
+        &pairs,
+        &pair_results,
+        &scale,
+        &before,
+        &wanted,
+        options,
+    ));
 
     // Persistent skills when Spirit is over budget.
     let spirit_groups: Vec<&GemGroup> = if spirit_free < 0.0 && !guide {
@@ -529,7 +646,11 @@ pub fn fixes(
             action: format!("Turn off {skill}"),
             place: format!("Skills panel, {skill}"),
             lose: Some(format!("{skill} and what it gives")),
-            cost: Cost { tag: CostTag::Free, item: None, divines: None },
+            cost: Cost {
+                tag: CostTag::Free,
+                item: None,
+                divines: None,
+            },
             trade_url: None,
             required: true,
             problem: Some("Spirit".into()),
@@ -548,6 +669,8 @@ pub fn fixes(
     let mut choices = Vec::new();
     let start_resists = resists(&original.stats);
     let capped = RESISTANCES.map(|e| out(&format!("Missing{e}Resist")) <= 0.0);
+    let caps = RESISTANCES
+        .map(|e| out(&format!("{e}Resist")) + out(&format!("Missing{e}Resist")).max(0.0));
     let known: BTreeSet<String> = read.warnings.iter().map(|w| warning_key(w)).collect();
     let mut rejected = Vec::new();
     for (c, m) in candidates.iter().zip(&measured) {
@@ -587,6 +710,9 @@ pub fn fixes(
             defence_pct: e,
             score: scale.score(&before, &m.summary),
             depends: None,
+            score_without: None,
+            resolves: resolves(c, m, &original.stats, &caps),
+            caution: None,
             problem: c.problem.clone(),
             trade_url: c.trade_url.clone(),
             also: Vec::new(),
@@ -621,7 +747,9 @@ pub fn fixes(
             if better {
                 let mut f = fix;
                 if enough {
-                    f.working.change.push_str(", enough to bring Spirit back to zero or above");
+                    f.working
+                        .change
+                        .push_str(", enough to bring Spirit back to zero or above");
                 }
                 spirit_fix = Some(f);
             }
@@ -636,7 +764,9 @@ pub fn fixes(
         }
     }
     if let Some(mut f) = spirit_fix {
-        choices.sort_by(|a, b| (b.damage_pct + b.defence_pct).total_cmp(&(a.damage_pct + a.defence_pct)));
+        choices.sort_by(|a, b| {
+            (b.damage_pct + b.defence_pct).total_cmp(&(a.damage_pct + a.defence_pct))
+        });
         f.choices = choices;
         fixes.push(f);
     }
@@ -655,9 +785,13 @@ pub fn fixes(
     fixes.retain(|f| f.kind == FixKind::Spirit || places.insert(place_key(f)));
     let mut kept: Vec<Fix> = Vec::new();
     for f in fixes {
-        match kept.iter_mut().find(|k| k.kind == f.kind && k.gain_key() == f.gain_key() && f.kind != FixKind::Spirit) {
+        match kept
+            .iter_mut()
+            .find(|k| k.kind == f.kind && k.gain_key() == f.gain_key() && f.kind != FixKind::Spirit)
+        {
             Some(k) => {
-                if (k.score - f.score).abs() <= 0.05 * k.score.abs().max(1.0) && k.place != f.place {
+                if (k.score - f.score).abs() <= 0.05 * k.score.abs().max(1.0) && k.place != f.place
+                {
                     k.also.push(f.place.clone());
                 }
             }
@@ -676,12 +810,23 @@ pub fn fixes(
     if !conditions.is_empty() && !fixes.is_empty() {
         progress("Checking combat conditions");
         let shown = fixes.len().min(CONDITION_CHECKED);
-        mark_conditions(pool, xml, &conditions, &mut fixes[..shown], &candidates, &scale)?;
+        mark_conditions(
+            pool,
+            xml,
+            &conditions,
+            &mut fixes[..shown],
+            &candidates,
+            &scale,
+        )?;
     }
+    // A fix that needs the conditions ranks by its gain without them.
+    rank(&mut fixes);
 
     // With no gap in defences, empty affix slots are the problem to name.
     if problem == NO_GAP
-        && let Some(p) = fixes.iter().find_map(|f| f.problem.as_deref().filter(|p| p.contains(" empty ")))
+        && let Some(p) = fixes
+            .iter()
+            .find_map(|f| f.problem.as_deref().filter(|p| p.contains(" empty ")))
     {
         let (count, rest) = p.split_once(" empty ").unwrap_or(("", p));
         let (slots, item) = rest.split_once(" on your ").unwrap_or((rest, "item"));
@@ -690,7 +835,10 @@ pub fn fixes(
 
     let mut unfixed = Vec::new();
     for w in &wanted {
-        if !fixes.iter().any(|f| f.problem.as_deref() == Some(w.name.as_str())) {
+        if !fixes
+            .iter()
+            .any(|f| f.problem.as_deref() == Some(w.name.as_str()))
+        {
             unfixed.push(match w.kind {
                 FixKind::Attribute => format!(
                     "{} {} short; no gear mod measured covers it without a PoB warning. A passive node or a gem with a lower requirement would.",
@@ -706,17 +854,24 @@ pub fn fixes(
         }
     }
     if spirit_free < 0.0 && !guide && !fixes.iter().any(|f| f.kind == FixKind::Spirit) {
-        unfixed.push(format!("{} Spirit over budget; no skill measured frees it.", (-spirit_free).ceil()));
+        unfixed.push(format!(
+            "{} Spirit over budget; no skill measured frees it.",
+            (-spirit_free).ceil()
+        ));
     }
 
     let score_rule = format!(
-        "Score = % change in {} + {}% change in the smaller of Total EHP and smallest max hit{}.",
+        "Score = % change in {} + {}% change in the smaller of Total EHP and smallest max hit{}. A fix that needs PoB's combat conditions ranks by its score without them.",
         match scale.damage {
             DamageMeasure::Combined => "your main skill's DPS",
             DamageMeasure::Hit => "your main skill's hit DPS",
         },
         if defence_double { "2 × " } else { "" },
-        if defence_double { " (defence counts double: the build has a clear defensive gap)" } else { "" },
+        if defence_double {
+            " (defence counts double: the build has a clear defensive gap)"
+        } else {
+            ""
+        },
     );
 
     let mut found = Fixes {
@@ -759,7 +914,7 @@ fn rank(fixes: &mut [Fix]) {
             .is_none()
             .cmp(&b.problem.is_none())
             .then(a.cost.tag.cmp(&b.cost.tag))
-            .then(b.score.total_cmp(&a.score))
+            .then(b.rank_score().total_cmp(&a.rank_score()))
     });
 }
 
@@ -774,14 +929,28 @@ pub fn add_tree(found: &mut Fixes, fix: Option<Fix>) {
 }
 
 impl Fix {
+    /// The score it ranks by: the smaller of its score with and without
+    /// the combat conditions.
+    fn rank_score(&self) -> f64 {
+        self.score_without.map_or(self.score, |w| w.min(self.score))
+    }
+
     /// What a fix gains: the new support or mod, without its place.
     fn gain_key(&self) -> String {
-        let gained = match self.action.rsplit_once(" also has ").or_else(|| self.action.rsplit_once(" with ")) {
+        let gained = match self
+            .action
+            .rsplit_once(" also has ")
+            .or_else(|| self.action.rsplit_once(" also have "))
+            .or_else(|| self.action.rsplit_once(" with "))
+        {
             Some((_, gained)) => gained.split(" on ").next().unwrap_or(gained),
             None => &self.action,
         };
         // Tiers of one mod differ only in their numbers.
-        gained.chars().filter(|c| !c.is_ascii_digit() && !"()-.".contains(*c)).collect()
+        gained
+            .chars()
+            .filter(|c| !c.is_ascii_digit() && !"()-.".contains(*c))
+            .collect()
     }
 }
 
@@ -796,8 +965,7 @@ fn place_key(f: &Fix) -> String {
 /// The weakest max hit and the next lowest: (damage type, value) each.
 type WeakHit<'a> = ((&'a str, f64), (&'a str, f64));
 
-const NO_GAP: &str =
-    "No clear defensive gap: elemental resistances are capped and no damage type hits far harder than the rest.";
+const NO_GAP: &str = "No clear defensive gap: elemental resistances are capped and no damage type hits far harder than the rest.";
 
 fn problem_line(
     spirit_free: f64,
@@ -813,12 +981,17 @@ fn problem_line(
         );
     }
     if let Some((_, name, gap)) = short.first() {
-        return format!("You are {} {name} short of what your gems and gear need.", gap.ceil());
+        return format!(
+            "You are {} {name} short of what your gems and gear need.",
+            gap.ceil()
+        );
     }
     if !uncapped.is_empty() {
         let list: Vec<String> = uncapped
             .iter()
-            .map(|(e, now, missing)| format!("{} at {now:.0}% ({missing:.0} short)", e.to_lowercase()))
+            .map(|(e, now, missing)| {
+                format!("{} at {now:.0}% ({missing:.0} short)", e.to_lowercase())
+            })
             .collect();
         return format!("Elemental resistance below the cap: {}.", list.join(", "));
     }
@@ -877,10 +1050,19 @@ fn support_plans(read: &Read, relevant: &BTreeSet<usize>) -> Vec<SupportPlan> {
         .groups
         .iter()
         .filter(|g| g.enabled)
-        .flat_map(|g| g.gems.iter().filter(|x| x.support && x.enabled).filter_map(|x| x.id.as_deref()))
+        .flat_map(|g| {
+            g.gems
+                .iter()
+                .filter(|x| x.support && x.enabled)
+                .filter_map(|x| x.id.as_deref())
+        })
         .collect();
     let mut plans = Vec::new();
-    for g in read.groups.iter().filter(|g| relevant.contains(&g.index) && !g.skills.is_empty()) {
+    for g in read
+        .groups
+        .iter()
+        .filter(|g| relevant.contains(&g.index) && !g.skills.is_empty())
+    {
         let socketed: Vec<(usize, String)> = g
             .gems
             .iter()
@@ -909,7 +1091,11 @@ fn support_plans(read: &Read, relevant: &BTreeSet<usize>) -> Vec<SupportPlan> {
         }
         // New supports are tried on the main skill; other groups that
         // matter get tier upgrades of the supports they have.
-        let adds: Vec<String> = if g.main { best.into_values().map(|(_, id)| id).collect() } else { Vec::new() };
+        let adds: Vec<String> = if g.main {
+            best.into_values().map(|(_, id)| id).collect()
+        } else {
+            Vec::new()
+        };
         let mut upgrades = Vec::new();
         for (index, id) in &socketed {
             let Some(now) = info(id) else { continue };
@@ -919,7 +1105,9 @@ fn support_plans(read: &Read, relevant: &BTreeSet<usize>) -> Vec<SupportPlan> {
                 .iter()
                 .filter(|other| !in_use.contains(other.as_str()))
                 .filter_map(|other| info(other).map(|s| (other, s)))
-                .filter(|(_, s)| s.family.as_ref() == Some(family) && s.tier.unwrap_or(0) > now.tier.unwrap_or(0))
+                .filter(|(_, s)| {
+                    s.family.as_ref() == Some(family) && s.tier.unwrap_or(0) > now.tier.unwrap_or(0)
+                })
                 .max_by_key(|(_, s)| s.tier.unwrap_or(0));
             if let Some((other, _)) = top {
                 upgrades.push((*index, other.clone()));
@@ -932,7 +1120,12 @@ fn support_plans(read: &Read, relevant: &BTreeSet<usize>) -> Vec<SupportPlan> {
             .collect();
         for (index, _) in &socketed {
             let mut ids = vec![SCREEN_OFF.to_owned()];
-            ids.extend(upgrades.iter().filter(|(i, _)| i == index).map(|(_, id)| id.clone()));
+            ids.extend(
+                upgrades
+                    .iter()
+                    .filter(|(i, _)| i == index)
+                    .map(|(_, id)| id.clone()),
+            );
             screens.push((g.index, *index, ids));
         }
         if screens.is_empty() {
@@ -952,7 +1145,9 @@ fn support_plans(read: &Read, relevant: &BTreeSet<usize>) -> Vec<SupportPlan> {
 }
 
 fn support_name(read: &Read, id: &str) -> String {
-    read.supports.get(id).map_or_else(|| id.to_owned(), |s| s.name.clone())
+    read.supports
+        .get(id)
+        .map_or_else(|| id.to_owned(), |s| s.name.clone())
 }
 
 fn support_cost(read: &Read, id: &str, options: &FixOptions) -> Cost {
@@ -963,16 +1158,32 @@ fn support_cost(read: &Read, id: &str, options: &FixOptions) -> Cost {
         .filter(|g| !g.enabled)
         .any(|g| g.gems.iter().any(|x| x.id.as_deref() == Some(id)));
     if owned {
-        return Cost { tag: CostTag::Free, item: None, divines: None };
+        return Cost {
+            tag: CostTag::Free,
+            item: None,
+            divines: None,
+        };
     }
-    match read.supports.get(id).and_then(|s| s.tier).filter(|t| *t > 0) {
+    match read
+        .supports
+        .get(id)
+        .and_then(|s| s.tier)
+        .filter(|t| *t > 0)
+    {
         Some(tier) => Cost {
             tag: CostTag::Currency,
             item: Some(format!("Uncut Support Gem (level {tier})")),
-            divines: options.prices.get(&format!("{UNCUT_SUPPORT}{tier}")).copied(),
+            divines: options
+                .prices
+                .get(&format!("{UNCUT_SUPPORT}{tier}"))
+                .copied(),
         },
         // Lineage supports are not cut from uncut gems.
-        None => Cost { tag: CostTag::Trade, item: Some(support_name(read, id)), divines: None },
+        None => Cost {
+            tag: CostTag::Trade,
+            item: Some(support_name(read, id)),
+            divines: None,
+        },
     }
 }
 
@@ -1010,7 +1221,10 @@ fn support_candidates(
         }
     }
     for (index, new) in &p.upgrades {
-        if let (Some(s), Some((_, old))) = (score(*index, new), p.socketed.iter().find(|(i, _)| i == index)) {
+        if let (Some(s), Some((_, old))) = (
+            score(*index, new),
+            p.socketed.iter().find(|(i, _)| i == index),
+        ) {
             swaps.push((s, *index, old, new));
         }
     }
@@ -1034,7 +1248,11 @@ fn support_candidates(
             let (old_name, new_name) = (support_name(read, old), support_name(read, new));
             Candidate {
                 kind: FixKind::Support,
-                change: Change::Gems(vec![GemChange::Gem { group: p.group, gem: index, id: new.clone() }]),
+                change: Change::Gems(vec![GemChange::Gem {
+                    group: p.group,
+                    gem: index,
+                    id: new.clone(),
+                }]),
                 change_text: format!(
                     "Skill group {}, gem {index}: {old_name} replaced by {new_name}",
                     p.group
@@ -1052,10 +1270,19 @@ fn support_candidates(
 }
 
 /// Skill gems below the level the character can use, or below 20% quality.
-fn gem_candidates(read: &Read, relevant: &BTreeSet<usize>, level: u32, options: &FixOptions) -> Vec<Candidate> {
+fn gem_candidates(
+    read: &Read,
+    relevant: &BTreeSet<usize>,
+    level: u32,
+    options: &FixOptions,
+) -> Vec<Candidate> {
     let mut out = Vec::new();
     for g in read.groups.iter().filter(|g| relevant.contains(&g.index)) {
-        for gem in g.gems.iter().filter(|x| !x.support && x.enabled && !x.from_item) {
+        for gem in g
+            .gems
+            .iter()
+            .filter(|x| !x.support && x.enabled && !x.from_item)
+        {
             let Some(now) = gem.level else { continue };
             // The highest level the character's level and attributes allow.
             let target = gem.met_level.or_else(|| {
@@ -1069,11 +1296,19 @@ fn gem_candidates(read: &Read, relevant: &BTreeSet<usize>, level: u32, options: 
             });
             let place = format!("Skills panel, {}", gem.name);
             if let Some(target) = target.filter(|t| *t > now) {
-                let base = if gem.persistent { UNCUT_SPIRIT } else { UNCUT_SKILL };
+                let base = if gem.persistent {
+                    UNCUT_SPIRIT
+                } else {
+                    UNCUT_SKILL
+                };
                 let kind = if gem.persistent { "Spirit" } else { "Skill" };
                 out.push(Candidate {
                     kind: FixKind::GemLevel,
-                    change: Change::Gems(vec![GemChange::Level { group: g.index, gem: gem.index, value: target }]),
+                    change: Change::Gems(vec![GemChange::Level {
+                        group: g.index,
+                        gem: gem.index,
+                        value: target,
+                    }]),
                     change_text: format!("{} level {now} -> {target}", gem.name),
                     action: format!("Raise {} from level {now} to {target}", gem.name),
                     place: place.clone(),
@@ -1091,7 +1326,11 @@ fn gem_candidates(read: &Read, relevant: &BTreeSet<usize>, level: u32, options: 
             if gem.quality < 20.0 {
                 out.push(Candidate {
                     kind: FixKind::GemQuality,
-                    change: Change::Gems(vec![GemChange::Quality { group: g.index, gem: gem.index, value: 20 }]),
+                    change: Change::Gems(vec![GemChange::Quality {
+                        group: g.index,
+                        gem: gem.index,
+                        value: 20,
+                    }]),
                     change_text: format!("{} quality {}% -> 20%", gem.name, gem.quality),
                     action: format!("Raise {}'s quality from {}% to 20%", gem.name, gem.quality),
                     place,
@@ -1127,7 +1366,9 @@ struct Wanted {
 
 impl Wanted {
     fn in_lines(&self, lines: &[String]) -> bool {
-        lines.iter().any(|l| l.contains(&self.name) || l.contains(self.with))
+        lines
+            .iter()
+            .any(|l| l.contains(&self.name) || l.contains(self.with))
     }
 }
 
@@ -1143,14 +1384,19 @@ fn gear_pairs(
 ) -> Vec<(String, Vec<ModSwap>)> {
     let mut out = Vec::new();
     for ((slot, _), screened) in jobs.iter().zip(results) {
-        let Some(w) = gear.iter().find(|w| &w.slot == slot) else { continue };
+        let Some(w) = gear.iter().find(|w| &w.slot == slot) else {
+            continue;
+        };
         let n = w.mods.len();
         let score = |i: usize| scale.score(before, &screened[i].summary);
         let mut adds: Vec<(f64, usize)> = (0..w.options.len()).map(|i| (score(n + i), i)).collect();
         adds.sort_by(|a, b| b.0.total_cmp(&a.0));
         let mut chosen: Vec<usize> = adds.iter().take(3).map(|a| a.1).collect();
         for want in wanted {
-            if let Some((_, i)) = adds.iter().find(|(_, i)| want.in_lines(&w.options[*i].lines)) {
+            if let Some((_, i)) = adds
+                .iter()
+                .find(|(_, i)| want.in_lines(&w.options[*i].lines))
+            {
                 chosen.push(*i);
             }
         }
@@ -1165,14 +1411,20 @@ fn gear_pairs(
             same.sort_by(|a, b| score(*b).total_cmp(&score(*a)));
             // A free prefix or suffix slot takes the mod without giving one up.
             if same.len() < AFFIXES {
-                let swap = ModSwap { remove: Vec::new(), add: o.lines.clone() };
+                let swap = ModSwap {
+                    remove: Vec::new(),
+                    add: o.lines.clone(),
+                };
                 if !swaps.contains(&swap) {
                     swaps.push(swap);
                 }
                 continue;
             }
             for m in same.into_iter().take(2) {
-                let swap = ModSwap { remove: w.mods[m].lines.clone(), add: o.lines.clone() };
+                let swap = ModSwap {
+                    remove: w.mods[m].lines.clone(),
+                    add: o.lines.clone(),
+                };
                 if !swaps.contains(&swap) {
                     swaps.push(swap);
                 }
@@ -1181,7 +1433,12 @@ fn gear_pairs(
         // All free slots of one kind filled at once with the best mods
         // that do not share a stat: the item a player would look for.
         for kind in ["Prefix", "Suffix"] {
-            let free = AFFIXES.saturating_sub(w.mods.iter().filter(|m| m.kind.as_deref() == Some(kind)).count());
+            let free = AFFIXES.saturating_sub(
+                w.mods
+                    .iter()
+                    .filter(|m| m.kind.as_deref() == Some(kind))
+                    .count(),
+            );
             let mut stems: Vec<String> = Vec::new();
             let mut lines: Vec<String> = Vec::new();
             let mut taken = 0;
@@ -1199,7 +1456,10 @@ fn gear_pairs(
                 taken += 1;
             }
             if taken >= 2 {
-                swaps.push(ModSwap { remove: Vec::new(), add: lines });
+                swaps.push(ModSwap {
+                    remove: Vec::new(),
+                    add: lines,
+                });
             }
         }
         if !swaps.is_empty() {
@@ -1230,11 +1490,25 @@ fn options_for<'a>(w: &'a WornMods, lines: &[String]) -> Option<Vec<&'a ModOptio
     let mut out = Vec::new();
     let mut rest = lines;
     while !rest.is_empty() {
-        let o = w.options.iter().find(|o| !o.lines.is_empty() && rest.starts_with(&o.lines))?;
+        let o = w
+            .options
+            .iter()
+            .find(|o| !o.lines.is_empty() && rest.starts_with(&o.lines))?;
         out.push(o);
         rest = &rest[o.lines.len()..];
     }
     Some(out)
+}
+
+/// "an amulet", "a helmet", "boots", "gloves".
+fn with_article(what: &str) -> String {
+    if what.ends_with('s') {
+        what.to_owned()
+    } else if what.starts_with(['a', 'e', 'i', 'o', 'u']) {
+        format!("an {what}")
+    } else {
+        format!("a {what}")
+    }
 }
 
 fn slot_name(slot: &str) -> String {
@@ -1259,7 +1533,9 @@ fn gear_candidates(
 ) -> Vec<Candidate> {
     let mut out = Vec::new();
     for ((slot, swaps), screened) in pairs.iter().zip(results) {
-        let Some(w) = gear.iter().find(|w| &w.slot == slot) else { continue };
+        let Some(w) = gear.iter().find(|w| &w.slot == slot) else {
+            continue;
+        };
         let mut ranked: Vec<(f64, usize)> = screened
             .iter()
             .enumerate()
@@ -1269,7 +1545,9 @@ fn gear_candidates(
         // A second swap is measured only when the best gives up a
         // resistance (it may uncap it).
         let gives_resist = |i: usize| {
-            w.mods.iter().any(|m| m.lines == swaps[i].remove && m.text.iter().any(|t| t.contains("Resistance")))
+            w.mods.iter().any(|m| {
+                m.lines == swaps[i].remove && m.text.iter().any(|t| t.contains("Resistance"))
+            })
         };
         let mut keep: Vec<(usize, Option<&Wanted>)> = Vec::new();
         for (_, i) in ranked.iter().filter(|(s, _)| *s >= MIN_SCORE / 2.0) {
@@ -1280,7 +1558,9 @@ fn gear_candidates(
             keep.push((*i, None));
         }
         // The best addition in free slots gives nothing up: always weigh it.
-        if let Some((_, i)) = ranked.iter().find(|(s, i)| *s >= MIN_SCORE / 2.0 && swaps[*i].remove.is_empty())
+        if let Some((_, i)) = ranked
+            .iter()
+            .find(|(s, i)| *s >= MIN_SCORE / 2.0 && swaps[*i].remove.is_empty())
             && !keep.iter().any(|(k, _)| k == i)
         {
             keep.push((*i, None));
@@ -1299,21 +1579,36 @@ fn gear_candidates(
             if removed.is_none() && !swap.remove.is_empty() {
                 continue;
             }
-            let Some(added_mods) = options_for(w, &swap.add) else { continue };
+            let Some(added_mods) = options_for(w, &swap.add) else {
+                continue;
+            };
             let what = slot_name(slot);
-            let ranges: Vec<String> = added_mods.iter().flat_map(|o| o.ranges.iter().cloned()).collect();
+            let ranges: Vec<String> = added_mods
+                .iter()
+                .flat_map(|o| o.ranges.iter().cloned())
+                .collect();
             let added = match ranges.as_slice() {
                 [one] => one.clone(),
                 [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
                 [] => continue,
             };
             let kind = added_mods[0].kind.to_lowercase();
-            let free = if added_mods.len() > 1 { format!("{} free {kind} slots", added_mods.len()) } else { format!("a free {kind} slot") };
-            let trade: Vec<TradeStat> = added_mods.iter().flat_map(|o| o.trade.iter().cloned()).collect();
+            let free = if added_mods.len() > 1 {
+                format!("{} free {kind} slots", added_mods.len())
+            } else {
+                format!("a free {kind} slot")
+            };
+            let trade: Vec<TradeStat> = added_mods
+                .iter()
+                .flat_map(|o| o.trade.iter().cloned())
+                .collect();
             let removed_text = removed.map(|m| m.text.join(" / "));
             out.push(Candidate {
                 kind: want.map_or(FixKind::Gear, |w| w.kind),
-                change: Change::Item { slot: slot.clone(), raw: screened[i].raw.clone() },
+                change: Change::Item {
+                    slot: slot.clone(),
+                    raw: screened[i].raw.clone(),
+                },
                 change_text: match &removed_text {
                     Some(r) => format!(
                         "{slot} ({}): \"{r}\" replaced by \"{}\" (middle of its roll range)",
@@ -1332,14 +1627,19 @@ fn gear_candidates(
                         want.map_or(String::new(), |w| format!(" (for your {})", w.name)),
                     ),
                     None => format!(
-                        "Get {} {what} that also has {added}{}",
-                        if what.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" },
+                        "Get {} that also {} {added}{}",
+                        with_article(&what),
+                        if what.ends_with('s') { "have" } else { "has" },
                         want.map_or(String::new(), |w| format!(" (for your {})", w.name)),
                     ),
                 },
                 place: format!("{slot} slot"),
                 lose: removed_text.clone(),
-                cost: Cost { tag: CostTag::Trade, item: Some(w.base.clone()), divines: None },
+                cost: Cost {
+                    tag: CostTag::Trade,
+                    item: Some(w.base.clone()),
+                    divines: None,
+                },
                 trade_url: options
                     .league
                     .as_deref()
@@ -1393,18 +1693,28 @@ fn measure(
 
 fn measure_one(e: &pob::Engine, change: Change) -> pob::Result<Option<Measured>> {
     Ok(match change {
-        Change::Gems(changes) => e.with_gems(&changes, &["SpiritUnreserved"]).ok().map(|(calc, values, warnings)| Measured {
-            summary: Summary::from_stats(&calc.stats),
-            spirit_free: values.get("SpiritUnreserved").copied(),
-            resists: resists(&calc.stats),
-            warnings,
-        }),
-        Change::Item { slot, raw } => e.with_item(&raw, &slot).ok().map(|(calc, warnings)| Measured {
-            summary: Summary::from_stats(&calc.stats),
-            spirit_free: None,
-            resists: resists(&calc.stats),
-            warnings,
-        }),
+        Change::Gems(changes) => {
+            e.with_gems(&changes, &["SpiritUnreserved"])
+                .ok()
+                .map(|(calc, values, warnings)| Measured {
+                    summary: Summary::from_stats(&calc.stats),
+                    spirit_free: values.get("SpiritUnreserved").copied(),
+                    resists: resists(&calc.stats),
+                    attributes: attributes(&calc.stats),
+                    warnings,
+                })
+        }
+        Change::Item { slot, raw } => {
+            e.with_item(&raw, &slot)
+                .ok()
+                .map(|(calc, warnings)| Measured {
+                    summary: Summary::from_stats(&calc.stats),
+                    spirit_free: None,
+                    resists: resists(&calc.stats),
+                    attributes: attributes(&calc.stats),
+                    warnings,
+                })
+        }
     })
 }
 
@@ -1431,7 +1741,9 @@ fn mark_conditions(
         }
     }
     let measured = pool.map(&realistic, None, jobs, measure_one)?;
-    let Some(Some(base)) = measured.first() else { return Ok(()) };
+    let Some(Some(base)) = measured.first() else {
+        return Ok(());
+    };
     let base = base.summary;
     let labels: Vec<&str> = conditions.iter().map(|c| c.label.as_str()).collect();
     for (i, m) in index.into_iter().zip(measured.into_iter().skip(1)) {
@@ -1440,9 +1752,14 @@ fn mark_conditions(
         let (d, e) = scale.parts(&base, &m.summary);
         let score = d + scale.defence_weight * e;
         if (score - f.score).abs() > (CONDITION_SHARE * f.score.abs()).max(MIN_SCORE) {
+            f.score_without = Some(score);
             f.depends = Some(format!(
                 "Depends on the combat conditions set in PoB ({}). Without them: {:+.1}% damage, {:+.1}% defence.",
-                if conditions.len() <= 3 { labels.join(", ") } else { format!("{} of them", conditions.len()) },
+                if conditions.len() <= 3 {
+                    labels.join(", ")
+                } else {
+                    format!("{} of them", conditions.len())
+                },
                 d,
                 e,
             ));
@@ -1456,13 +1773,21 @@ fn mark_conditions(
 /// minute: the page runs it after the other fixes.
 pub fn tree_fix(pool: &Pool, xml: &str, found: &Fixes) -> Result<Option<Fix>> {
     let scale = Scale {
-        damage: if found.damage_label == "DPS" { DamageMeasure::Combined } else { DamageMeasure::Hit },
+        damage: if found.damage_label == "DPS" {
+            DamageMeasure::Combined
+        } else {
+            DamageMeasure::Hit
+        },
         defence_weight: if found.defence_double { 2.0 } else { 1.0 },
     };
     let before = &found.before;
     let options = crate::PlanOptions {
         kept: found.condition_vars.clone(),
-        goal: if found.defence_double { crate::Goal::Survival } else { crate::Goal::Damage },
+        goal: if found.defence_double {
+            crate::Goal::Survival
+        } else {
+            crate::Goal::Damage
+        },
         steps: 1,
         ..Default::default()
     };
@@ -1471,9 +1796,29 @@ pub fn tree_fix(pool: &Pool, xml: &str, found: &Fixes) -> Result<Option<Fix>> {
         Err(crate::Error::Analysis(_)) => return Ok(None),
         Err(e) => return Err(e),
     };
-    let Some(step) = plan.steps.first() else { return Ok(None) };
-    let names = |nodes: &[pob::NodeRef]| nodes.iter().map(|n| n.name.clone()).collect::<Vec<_>>().join(", ");
+    let Some(step) = plan.steps.first() else {
+        return Ok(None);
+    };
+    let names = |nodes: &[pob::NodeRef]| {
+        nodes
+            .iter()
+            .map(|n| n.name.clone())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
     let (d, e) = scale.parts(before, &step.after);
+    let keystones: Vec<&str> = step
+        .drop
+        .iter()
+        .filter(|n| n.kind == "Keystone")
+        .map(|n| n.name.as_str())
+        .collect();
+    let caution = (!keystones.is_empty()).then(|| {
+        format!(
+            "Drops {}: PoB measures the numbers, not whether the build still plays without it (mana sustain, for one).",
+            keystones.join(" and ")
+        )
+    });
     let pob_version = &found.build.pob_version;
     let assumed = &found.assumed;
     Ok(Some(Fix {
@@ -1481,17 +1826,28 @@ pub fn tree_fix(pool: &Pool, xml: &str, found: &Fixes) -> Result<Option<Fix>> {
         action: format!("Respec {} into {}", names(&step.drop), names(&step.take)),
         place: "Passive tree".into(),
         lose: Some(names(&step.drop)),
-        cost: Cost { tag: CostTag::Gold, item: None, divines: None },
+        cost: Cost {
+            tag: CostTag::Gold,
+            item: None,
+            divines: None,
+        },
         damage_pct: d,
         defence_pct: e,
         score: scale.score(before, &step.after),
         depends: None,
+        score_without: None,
+        resolves: None,
+        caution,
         problem: None,
         trade_url: None,
         also: Vec::new(),
         choices: Vec::new(),
         working: Working {
-            change: format!("Passive tree: took {}, refunded {}", names(&step.take), names(&step.drop)),
+            change: format!(
+                "Passive tree: took {}, refunded {}",
+                names(&step.take),
+                names(&step.drop)
+            ),
             before: *before,
             after: step.after,
             pob_version: pob_version.to_owned(),

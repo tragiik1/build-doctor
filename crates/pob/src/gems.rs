@@ -88,11 +88,23 @@ pub struct SupportInfo {
 #[serde(tag = "op", rename_all = "camelCase")]
 pub enum GemChange {
     /// Replace a gem with another (by PoB gem id).
-    Gem { group: usize, gem: usize, id: String },
+    Gem {
+        group: usize,
+        gem: usize,
+        id: String,
+    },
     /// Add a gem to a group.
     Add { group: usize, id: String },
-    Level { group: usize, gem: usize, value: u32 },
-    Quality { group: usize, gem: usize, value: u32 },
+    Level {
+        group: usize,
+        gem: usize,
+        value: u32,
+    },
+    Quality {
+        group: usize,
+        gem: usize,
+        value: u32,
+    },
     /// Untick one gem.
     GemOff { group: usize, gem: usize },
     /// Untick a whole skill group.
@@ -167,7 +179,8 @@ impl Engine {
         ids: &[&str],
         keys: &[&str],
     ) -> Result<BTreeMap<String, Outputs>> {
-        let table: Table = self.call("bd_screen_gems", (group, gem, ids.to_vec(), keys.to_vec()))?;
+        let table: Table =
+            self.call("bd_screen_gems", (group, gem, ids.to_vec(), keys.to_vec()))?;
         table
             .pairs::<String, Table>()
             .map(|pair| {
@@ -255,15 +268,29 @@ mod tests {
             .expect("an unused support");
         let level = skill.level.unwrap();
         let changes = [
-            GemChange::Gem { group: main.index, gem: support.index, id: other.clone() },
-            GemChange::Level { group: main.index, gem: skill.index, value: level - 5 },
+            GemChange::Gem {
+                group: main.index,
+                gem: support.index,
+                id: other.clone(),
+            },
+            GemChange::Level {
+                group: main.index,
+                gem: skill.index,
+                value: level - 5,
+            },
             GemChange::Quality {
                 group: main.index,
                 gem: skill.index,
                 value: if skill.quality > 0.0 { 0 } else { 20 },
             },
-            GemChange::Add { group: main.index, id: other.clone() },
-            GemChange::GemOff { group: main.index, gem: support.index },
+            GemChange::Add {
+                group: main.index,
+                id: other.clone(),
+            },
+            GemChange::GemOff {
+                group: main.index,
+                gem: support.index,
+            },
             GemChange::GroupOff { group: main.index },
         ];
         for change in changes {
@@ -280,10 +307,18 @@ mod tests {
             }
             let fresh = engine().load(&calc.xml).unwrap();
             assert_eq!(calc.stats.diff(&fresh.stats), [], "{change:?} round trip");
-            assert_eq!(e.ensure_original().unwrap(), original.xml, "{change:?} restored");
+            assert_eq!(
+                e.ensure_original().unwrap(),
+                original.xml,
+                "{change:?} restored"
+            );
         }
         // Screening probes agree with the settled result for a swap.
-        let swap = [GemChange::Gem { group: main.index, gem: support.index, id: other.clone() }];
+        let swap = [GemChange::Gem {
+            group: main.index,
+            gem: support.index,
+            id: other.clone(),
+        }];
         let (calc, settled, _) = e.with_gems(&swap, &["CombinedDPS", "TotalEHP"]).unwrap();
         let probed = e.probe_gems(&swap, &["CombinedDPS", "TotalEHP"]).unwrap();
         assert_eq!(settled, probed);
@@ -291,7 +326,11 @@ mod tests {
         // The swap is written as the new gem.
         let (calc, _, _) = e
             .with_gems(
-                &[GemChange::Gem { group: main.index, gem: support.index, id: other.clone() }],
+                &[GemChange::Gem {
+                    group: main.index,
+                    gem: support.index,
+                    id: other.clone(),
+                }],
                 &[],
             )
             .unwrap();
@@ -312,7 +351,9 @@ mod tests {
         let mut ids: Vec<&str> = main.supportable.iter().map(String::as_str).collect();
         ids.push(SCREEN_OFF);
         let keys = ["FullDPS", "TotalEHP"];
-        let screened = e.screen_gems(main.index, support.index, &ids, &keys).unwrap();
+        let screened = e
+            .screen_gems(main.index, support.index, &ids, &keys)
+            .unwrap();
         assert_eq!(e.ensure_original().unwrap(), original.xml);
         let off = screened[SCREEN_OFF]["FullDPS"];
         let (best, value) = screened
@@ -322,11 +363,24 @@ mod tests {
             .max_by(|a, b| a.1.total_cmp(&b.1))
             .unwrap();
         let (_, settled, _) = e
-            .with_gems(&[GemChange::Gem { group: main.index, gem: support.index, id: best }], &keys)
+            .with_gems(
+                &[GemChange::Gem {
+                    group: main.index,
+                    gem: support.index,
+                    id: best,
+                }],
+                &keys,
+            )
             .unwrap();
         assert_eq!(settled["FullDPS"], value);
         let (_, without, _) = e
-            .with_gems(&[GemChange::GemOff { group: main.index, gem: support.index }], &keys)
+            .with_gems(
+                &[GemChange::GemOff {
+                    group: main.index,
+                    gem: support.index,
+                }],
+                &keys,
+            )
             .unwrap();
         assert_eq!(without["FullDPS"], off);
     }
@@ -336,10 +390,17 @@ mod tests {
     fn bad_change_is_refused_and_build_kept() {
         let e = engine();
         let original = e.load(&fixture("1B7QzZH4WI31.xml")).unwrap();
-        assert!(e.with_gems(&[GemChange::GroupOff { group: 999 }], &[]).is_err());
+        assert!(
+            e.with_gems(&[GemChange::GroupOff { group: 999 }], &[])
+                .is_err()
+        );
         let groups = e.gem_groups().unwrap();
         let g = groups.iter().find(|g| g.main).unwrap().index;
-        let bad = GemChange::Gem { group: g, gem: 1, id: "Metadata/Nope".into() };
+        let bad = GemChange::Gem {
+            group: g,
+            gem: 1,
+            id: "Metadata/Nope".into(),
+        };
         assert!(e.with_gems(&[bad], &[]).is_err());
         assert_eq!(e.ensure_original().unwrap(), original.xml);
     }

@@ -31,6 +31,16 @@ what will I get", every fix measured; proof by planted mistakes.
   in the top three fixes. A second test checks that every fix shown has
   PoB's before and after and that they differ.
 
+- From the review of the top three fixes on every fixture: a resistance or
+  attribute fix shows that stat before and after ("Cold Resistance 55% →
+  68% (cap 75%)") instead of a bare +0.0%; a fix that needs PoB's combat
+  conditions ranks by its score without them (Fork for Biting Frost II on
+  1B7 was first at +68%, +0% without them); a tree respec that drops a
+  keystone says PoB cannot tell whether the build still plays without it;
+  empty affix slots count as the problem from 20 points (was 10, which put
+  two small helmet and gloves gains above a 64-point respec); "boots" and
+  "gloves" read without "a".
+
 **Checked:** both tests pass (`--include-ignored`, about 3 minutes);
 clippy clean with `-D warnings`; workspace and UI tests pass.
 Run times with the tree stage are being re-measured on every fixture.

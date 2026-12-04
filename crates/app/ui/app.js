@@ -1116,6 +1116,7 @@ function workingTable(f, label) {
 function renderFix(f, i, r) {
   const facts = [
     ["Where", esc(f.place)],
+    f.resolves ? ["Fixes", esc(f.resolves)] : null,
     ["You get", gainText(f, r.damageLabel)],
     ["Costs", costText(f.cost)],
     f.lose ? ["You give up", esc(f.lose)] : null,
@@ -1132,6 +1133,7 @@ function renderFix(f, i, r) {
     <div class="step-body">
       <h3>${esc(f.action)}</h3>
       <dl class="fix-facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
+      ${f.caution ? `<p class="fix-flag">${esc(f.caution)}</p>` : ""}
       ${f.depends ? `<p class="fix-flag">${esc(f.depends)}</p>` : ""}
       ${f.also?.length ? `<p class="faint fix-also">The same gain on: ${esc(f.also.join(", "))}.</p>` : ""}
       ${choices}

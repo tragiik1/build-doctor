@@ -28,7 +28,11 @@ pub fn run(
             }
         }
     };
-    let options = FixOptions { prices, league, tree };
+    let options = FixOptions {
+        prices,
+        league,
+        tree,
+    };
     let started = std::time::Instant::now();
     let found = analysis::fixes(pool, xml, &options, &|phase| {
         eprintln!("{:5.1} s  {phase}…", started.elapsed().as_secs_f64())
@@ -39,12 +43,17 @@ pub fn run(
     }
     println!("{}", found.build.describe());
     if found.guide {
-        println!("This looks like a guide file with every option on; results assume you run all of it.");
+        println!(
+            "This looks like a guide file with every option on; results assume you run all of it."
+        );
     }
     println!("{}", found.problem);
     println!("{}", found.score_rule);
     if found.fixes.is_empty() {
-        println!("\nNo change PoB measured scores {}% or more.", analysis::fixes::MIN_SCORE);
+        println!(
+            "\nNo change PoB measured scores {}% or more.",
+            analysis::fixes::MIN_SCORE
+        );
     } else {
         println!("\nDo these in this order:");
     }
@@ -62,7 +71,11 @@ pub fn run(
         found.screened,
         found.confirmed,
         found.seconds,
-        if found.tree_searched { ", passive tree searched" } else { "" }
+        if found.tree_searched {
+            ", passive tree searched"
+        } else {
+            ""
+        }
     );
     Ok(ExitCode::SUCCESS)
 }
@@ -76,7 +89,13 @@ fn print_fix(n: usize, f: &Fix) {
             (Some(item), None) => format!("{item}, no exchange price"),
             _ => "currency".to_owned(),
         },
-        CostTag::Trade => format!("trade{}", f.cost.item.as_ref().map_or(String::new(), |i| format!(" ({i})"))),
+        CostTag::Trade => format!(
+            "trade{}",
+            f.cost
+                .item
+                .as_ref()
+                .map_or(String::new(), |i| format!(" ({i})"))
+        ),
         CostTag::Farm => "farm".to_owned(),
     };
     println!(
@@ -94,6 +113,12 @@ fn print_fix(n: usize, f: &Fix) {
     }
     if !f.also.is_empty() {
         println!("   Same gain on: {}", f.also.join(", "));
+    }
+    if let Some(r) = &f.resolves {
+        println!("   Fixes: {r}");
+    }
+    if let Some(c) = &f.caution {
+        println!("   Check: {c}");
     }
     if let Some(d) = &f.depends {
         println!("   Condition: {d}");

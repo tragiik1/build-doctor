@@ -493,7 +493,14 @@ fn run(cli: Cli) -> AnyResult<ExitCode> {
             }
             return coach::run(&brief);
         }
-        Command::Fixes { build, pob, jobs, league, tree, offline } => {
+        Command::Fixes {
+            build,
+            pob,
+            jobs,
+            league,
+            tree,
+            offline,
+        } => {
             let pool = pob::Pool::new(&installed(&data, &pob)?, jobs.unwrap_or_else(default_jobs))?;
             let xml = pob::input::read_build(&build)?;
             return fixes::run(&pool, &xml, data.root(), league, tree, offline, cli.json);

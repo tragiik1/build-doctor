@@ -367,7 +367,10 @@ fn coach(state: State<'_, AppState>) -> CommandResult<Brief> {
 /// Exchange prices are read for gem costs; without them the costs show no
 /// price.
 #[tauri::command]
-async fn fixes(state: State<'_, AppState>, league: Option<String>) -> CommandResult<analysis::Fixes> {
+async fn fixes(
+    state: State<'_, AppState>,
+    league: Option<String>,
+) -> CommandResult<analysis::Fixes> {
     let xml = build(&state)?;
     if let Some(f) = state.cached(&xml).fixes {
         return Ok(f);
@@ -376,7 +379,9 @@ async fn fixes(state: State<'_, AppState>, league: Option<String>) -> CommandRes
     let cache = state.data.root().join("market");
     let found = blocking(move || {
         let mut league = league.filter(|l| !l.trim().is_empty());
-        let prices = match market::Live::new(market::Exchange::new(), Some(cache)).snapshot(league.as_deref()) {
+        let prices = match market::Live::new(market::Exchange::new(), Some(cache))
+            .snapshot(league.as_deref())
+        {
             Ok(s) => {
                 // Gear search links go to the league the prices are from.
                 league.get_or_insert(s.league);
@@ -384,7 +389,11 @@ async fn fixes(state: State<'_, AppState>, league: Option<String>) -> CommandRes
             }
             Err(_) => Default::default(),
         };
-        let options = analysis::FixOptions { prices, league, tree: false };
+        let options = analysis::FixOptions {
+            prices,
+            league,
+            tree: false,
+        };
         Ok(analysis::fixes(&pool, &calculated, &options, &|_| {})?)
     })
     .await?;
