@@ -19,6 +19,9 @@ pub struct Summary {
     pub ehp: f64,
     /// Smallest of the five "maximum hit taken" values.
     pub min_hit: f64,
+    /// The main skill's hit DPS. Some skills (Grim Pillars, say) give no
+    /// combined DPS in PoB, only this.
+    pub hit_dps: f64,
 }
 
 impl Summary {
@@ -39,6 +42,7 @@ impl Summary {
                 .unwrap_or(0.0),
             ehp: player("TotalEHP"),
             min_hit,
+            hit_dps: player("TotalDPS"),
         }
     }
 
@@ -49,6 +53,7 @@ impl Summary {
             minion_dps: table.get("minionDps")?,
             ehp: table.get("ehp")?,
             min_hit: table.get("minHit")?,
+            hit_dps: table.get::<Option<f64>>("hitDps")?.unwrap_or(0.0),
         })
     }
 }

@@ -599,6 +599,7 @@ local function summarise(output)
 		minionDps = output.Minion and output.Minion.CombinedDPS or 0,
 		ehp = output.TotalEHP or 0,
 		minHit = minHit or 0,
+		hitDps = output.TotalDPS or 0,
 	}
 end
 
@@ -1594,6 +1595,177 @@ function bd_screen_gems(g, gemIndex, ids, keys)
 	build.buildFlag = true
 	if not ok then
 		error(err, 0)
+	end
+	return out
+end
+
+---------------------------------------------------------------------------
+-- Gear: real mod swaps on worn items
+---------------------------------------------------------------------------
+
+-- A mod line with its numbers taken out, for matching worn lines to PoB's
+-- mod table: "+(6-10)% to Fire Resistance" and "+8% to Fire Resistance"
+-- both become "#% to fire resistance".
+local function lineKey(line)
+	line = line:gsub("{[^}]*}", "")
+	line = line:gsub("[%+%-]?%(%-?[%d%.]+%-%-?[%d%.]+%)", "#")
+	line = line:gsub("[%+%-]?%d+%.?%d*", "#")
+	return line:lower():gsub("^%s+", ""):gsub("%s+$", "")
+end
+
+-- The number in a worn line, for telling tiers apart.
+local function lineValue(line)
+	return tonumber((line:gsub("{[^}]*}", "")):match("(%-?[%d%.]+)"))
+end
+
+-- Lowest and highest value a mod line can roll: "+(6-10)%" -> 6, 10.
+local function lineRange(line)
+	local lo, hi = line:match("%((%-?[%d%.]+)%-(%-?[%d%.]+)%)")
+	if lo then return tonumber(lo), tonumber(hi) end
+	local v = lineValue(line)
+	return v, v
+end
+
+-- The worn item's explicit mods matched to PoB's mod table (prefix or
+-- suffix, group, tier), and every mod group its base can roll at its item
+-- level that it does not have yet, each at its best tier there.
+local function gearMods(item)
+	local affixes = item.affixes or data.itemMods.Item
+	local ilvl = item.itemLevel or 100
+	local byKey = { }
+	for modId, mod in pairs(affixes) do
+		if (mod.type == "Prefix" or mod.type == "Suffix") and item:GetModSpawnWeight(mod) > 0 then
+			local key = lineKey(mod[1] or "")
+			byKey[key] = byKey[key] or { }
+			table.insert(byKey[key], { id = modId, mod = mod })
+		end
+	end
+	local mods = list({ })
+	local have = { }
+	local used = { }
+	for i, modLine in ipairs(item.explicitModLines) do
+		if not used[i] and not modLine.crafted and not modLine.fractured then
+			local key = lineKey(modLine.line)
+			local value = lineValue(modLine.line)
+			local match
+			for _, entry in ipairs(byKey[key] or { }) do
+				local lo, hi = lineRange(entry.mod[1])
+				if value and lo and value >= math.min(lo, hi) and value <= math.max(lo, hi) then
+					if not match or entry.mod.level > match.mod.level then
+						match = entry
+					end
+				end
+			end
+			if not match then
+				-- A value past every tier PoB lists (a quality or essence
+				-- roll, say): the same mod at its top tier.
+				for _, entry in ipairs(byKey[key] or { }) do
+					if not match or entry.mod.level > match.mod.level then
+						match = entry
+					end
+				end
+			end
+			local lines = list({ i })
+			if match and #match.mod > 1 then
+				-- A hybrid mod: its other lines are the next worn lines.
+				for j = 2, #match.mod do
+					local next = item.explicitModLines[i + j - 1]
+					if next and lineKey(next.line) == lineKey(match.mod[j]) then
+						lines[#lines + 1] = i + j - 1
+						used[i + j - 1] = true
+					end
+				end
+			end
+			if match then
+				have[match.mod.group] = true
+			end
+			local text = list({ })
+			for _, j in ipairs(lines) do text[#text + 1] = item.explicitModLines[j].line end
+			mods[#mods + 1] = {
+				lines = lines,
+				text = text,
+				id = match and match.id,
+				type = match and match.mod.type,
+				group = match and match.mod.group,
+				tierLevel = match and match.mod.level,
+			}
+		end
+	end
+	local best = { }
+	for modId, mod in pairs(affixes) do
+		if (mod.type == "Prefix" or mod.type == "Suffix") and mod.group and not have[mod.group]
+			and (mod.level or 0) <= ilvl and item:GetModSpawnWeight(mod) > 0 then
+			local current = best[mod.group]
+			if not current or mod.level > current.mod.level then
+				best[mod.group] = { id = modId, mod = mod }
+			end
+		end
+	end
+	local options = list({ })
+	for group, entry in pairs(best) do
+		local lines = list({ })
+		for _, line in ipairs(entry.mod) do
+			lines[#lines + 1] = itemLib.applyRange(line, 0.5)
+		end
+		local ranges = list({ })
+		for _, line in ipairs(entry.mod) do ranges[#ranges + 1] = line end
+		options[#options + 1] = { id = entry.id, type = entry.mod.type, group = group,
+			level = entry.mod.level, lines = lines, ranges = ranges }
+	end
+	table.sort(options, function(a, b) return a.id < b.id end)
+	return mods, options
+end
+
+-- Every worn item a trade search can replace, with its mods matched to
+-- PoB's mod table and the mods its base can still roll.
+function bd_gear_mods()
+	ensureOriginal()
+	local out = list({ })
+	for _, slot in ipairs(build.itemsTab.orderedSlots) do
+		local slotName = slot.slotName
+		local _, item = gearSlot(slotName)
+		if item and not slotName:find("Swap") and slot:IsShown() and item.rarity ~= "UNIQUE" and item.rarity ~= "RELIC" then
+			local mods, options = gearMods(item)
+			out[#out + 1] = { slot = slotName, name = item.name, base = item.baseName, rarity = item.rarity,
+				itemLevel = item.itemLevel, mods = mods, options = options }
+		end
+	end
+	return json.encode(out)
+end
+
+-- The worn item in `slotName` with explicit lines `remove` taken out and
+-- `add` (mod line texts) put in, as a new item.
+local function swappedItem(item, remove, add)
+	local copy = new("Item", item:BuildRaw())
+	local drop = { }
+	for _, i in ipairs(remove or { }) do drop[i] = true end
+	local kept = { }
+	for i, modLine in ipairs(copy.explicitModLines) do
+		if not drop[i] then kept[#kept + 1] = modLine end
+	end
+	for _, line in ipairs(add or { }) do
+		kept[#kept + 1] = { line = line }
+	end
+	copy.explicitModLines = kept
+	copy:BuildAndParseRaw()
+	return copy
+end
+
+-- Screens mod swaps on the item in `slotName` with PoB's fast calculator:
+-- each swap is { remove = { line indices }, add = { lines } }. Returns, per
+-- swap, PoB's summary and the swapped item's text (for an exact check with
+-- bd_with_item).
+function bd_screen_gear(slotName, swaps)
+	ensureOriginal()
+	local _, item = gearSlot(slotName)
+	if not item then
+		error("[user] Nothing a trade search can replace is worn in " .. tostring(slotName), 0)
+	end
+	local calcFunc = build.calcsTab:GetMiscCalculator()
+	local out = list({ })
+	for i, swap in ipairs(swaps) do
+		local copy = swappedItem(item, swap.remove, swap.add)
+		out[i] = { summary = summarise(calcFunc({ repSlotName = slotName, repItem = copy }, true)), raw = copy:BuildRaw() }
 	end
 	return out
 end

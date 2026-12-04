@@ -12,6 +12,7 @@
 
 pub mod code;
 pub mod config_xml;
+mod craft;
 mod data_dir;
 mod engine;
 mod error;
@@ -29,6 +30,7 @@ mod tree;
 /// Bump it, then run `mirrorbound-cli verify`, when PoB2 ships an update.
 pub const PINNED_VERSION: &str = "0.23.1";
 
+pub use craft::{ModOption, ModSwap, ScreenedSwap, WornMod, WornMods};
 pub use data_dir::{DataDir, version_key};
 pub use engine::{
     Assumption, AssumptionKind, Calculation, Engine, Identity, Outputs, RollRange, SkillUse,
