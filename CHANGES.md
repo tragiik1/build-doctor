@@ -39,11 +39,22 @@ what will I get", every fix measured; proof by planted mistakes.
   keystone says PoB cannot tell whether the build still plays without it;
   empty affix slots count as the problem from 20 points (was 10, which put
   two small helmet and gloves gains above a 64-point respec); "boots" and
-  "gloves" read without "a".
+  "gloves" read without "a". A fix worth under 2 without the conditions
+  goes after the rest. Movement speed is never the mod given up (PoB gives
+  it no value; on 1B7 the boots fix was giving up 30% movement speed).
 
 **Checked:** both tests pass (`--include-ignored`, about 3 minutes);
 clippy clean with `-D warnings`; workspace and UI tests pass.
-Run times with the tree stage are being re-measured on every fixture.
+Run times, 4 workers, offline prices (fixes on the page / with the tree
+search after them): 1B7 42.9 / 88.7 s, 7occ 47.1 / 82.3, MEY40 26.4 /
+53.7, N1xMb 25.2 / 42.9, NMF0l 17.7 / 33.0, OkpIH 11.6 / 37.1, PHReoz 37.8
+/ 84.6, RPK1k 5.6 / 24.6, WbdB 6.5 / 23.0 (it showed only an error
+before), _hu1 18.0 / 41.7, e7sIg 20.2 / 37.2, maxroll 38.3 / 62.3, tCrVW
+34.6 / 67.3, the Oracle character 16.6 / 37.1. The fixes are on the page
+in under a minute on every build; the tree search takes up to 47 s more
+on five of them (most of it screening every passive within 6 points; 4
+points saved only 6 s). The Build page renders in Chromium with recorded
+results, no overflow at the window's minimum width.
 Could not check: real poe.ninja characters. Its builds and character
 endpoints are internal and not for third-party use (its API docs say so),
 and GGG has no PoE2 ladder API, so those fixtures need codes from you.

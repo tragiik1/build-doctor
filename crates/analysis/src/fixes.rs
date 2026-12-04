@@ -861,7 +861,7 @@ pub fn fixes(
     }
 
     let score_rule = format!(
-        "Score = % change in {} + {}% change in the smaller of Total EHP and smallest max hit{}. A fix that needs PoB's combat conditions ranks by its score without them.",
+        "Score = % change in {} + {}% change in the smaller of Total EHP and smallest max hit{}. A fix that needs PoB's combat conditions ranks by its score without them, and goes last when that is under 2.",
         match scale.damage {
             DamageMeasure::Combined => "your main skill's DPS",
             DamageMeasure::Hit => "your main skill's hit DPS",
@@ -913,6 +913,8 @@ fn rank(fixes: &mut [Fix]) {
         a.problem
             .is_none()
             .cmp(&b.problem.is_none())
+            // Fixes worth little without the combat conditions go last.
+            .then(a.weak_without().cmp(&b.weak_without()))
             .then(a.cost.tag.cmp(&b.cost.tag))
             .then(b.rank_score().total_cmp(&a.rank_score()))
     });
@@ -933,6 +935,11 @@ impl Fix {
     /// the combat conditions.
     fn rank_score(&self) -> f64 {
         self.score_without.map_or(self.score, |w| w.min(self.score))
+    }
+
+    /// Worth under MIN_SCORE once the combat conditions are taken out.
+    fn weak_without(&self) -> bool {
+        self.score_without.is_some_and(|w| w < MIN_SCORE)
     }
 
     /// What a fix gains: the new support or mod, without its place.
@@ -1408,9 +1415,12 @@ fn gear_pairs(
             let mut same: Vec<usize> = (0..n)
                 .filter(|m| w.mods[*m].kind.as_deref() == Some(o.kind.as_str()))
                 .collect();
-            same.sort_by(|a, b| score(*b).total_cmp(&score(*a)));
             // A free prefix or suffix slot takes the mod without giving one up.
-            if same.len() < AFFIXES {
+            let full = same.len() >= AFFIXES;
+            // PoB gives movement speed no value; no player gives it up.
+            same.retain(|m| !w.mods[*m].text.iter().any(|t| t.contains("Movement Speed")));
+            same.sort_by(|a, b| score(*b).total_cmp(&score(*a)));
+            if !full {
                 let swap = ModSwap {
                     remove: Vec::new(),
                     add: o.lines.clone(),
