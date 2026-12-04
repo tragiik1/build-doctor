@@ -53,8 +53,9 @@ exact_on = ["0.20.0", "0.21.0"]
 file = "builds/MEY40cJToiDI.xml"
 source = "https://pobb.in/MEY40cJToiDI"
 build = "Arc Totem Gemling Legionnaire (Mercenary), level 92"
-# Unstable on 0.22.0 and later: PoB2 bug with Darkness Enthroned compounding
-# socketed rune effects on every recalculation (see CHANGES.md).
+# Saved by 0.21; not exact on 0.22.0 and later (PoB's calculations changed).
+# Those releases also compounded Darkness Enthroned's socketed rune lines on
+# every save; the bridge now writes them unscaled, so it settles (CHANGES.md).
 exact_on = ["0.21.0", "0.21.1"]
 
 [[fixture]]

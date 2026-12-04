@@ -3,6 +3,51 @@
 Running log so any session can pick up where the last stopped.
 Newest first.
 
+## 2026-12-04: Build page rework, M2: gem changes in the PoB bridge
+
+- The bridge can now change gems on a copy of the build and let PoB
+  recalculate: replace a gem (a support, any tier), add one, set a skill
+  gem's level or quality, untick a gem, or untick a whole skill group. The
+  build is put back exactly afterwards (checked byte-identical).
+- It lists every skill group with its gems (PoB's tier, family, level
+  data) and the support gems PoB says can support each group's skills.
+- A fast screen tries many gems for one socket with PoB's own quick
+  calculator (the one its gem picker sorts by): about 15 to 100 ms a gem
+  instead of 2 s. A screen only ranks; every change shown is redone in
+  full.
+
+**Checked:** each kind of change alters PoB's numbers, is written into the
+build file, and a fresh PoB loading that file gets exactly the same stats;
+the build is restored byte-identical after each; a bad group or gem id is
+refused and leaves the build as it was; the screen's best support swap and
+its "support off" value equal a full settled recalculation exactly. Found
+and fixed on the way: calculating with a gem leaves fields on it (a minion
+choice), so the screen now puts every field back.
+
+## 2026-12-04: Build page rework, M1: every build settles
+
+**Asked:** make the Build page say what to change, in order, measured, with
+cost; first get the builds that only showed an error to show results.
+
+- Cause found: from PoB2 0.22 on, saving an item writes a socketed rune or
+  soul core line with the item's "increased effect of Socketed Augment
+  Items" already applied, then reads that text back as the base. When PoB
+  cannot match the line to known runes, the next save scales it again, so
+  each save compounds it (Darkness Enthroned's "+99 to Spirit" grew past
+  11,000). The bridge now writes such lines as they stand; PoB's
+  calculation, which applies the effect once, is untouched. The three
+  Darkness Enthroned fixtures (two Arc Gemlings and a Mana Gemling) now
+  settle in one or two passes and give the same numbers on every reload.
+- Not reported to PoB, as decided earlier.
+
+**Checked:** fixture suite exact on PoB 0.20.0, 0.21.0 and 0.21.1 (20 of 20,
+the releases where these builds never looped, so the change alters no
+number that was right before) and 0.23.1; new regression test (settles,
+rune line kept as written, reload gives identical stats). Not checked: that
+0.23.1's numbers for these three match a PoB app that opened them once
+without saving (no PoB app here); by the code, they are that first
+calculation.
+
 ## 2026-12-03: The run card moves to the left
 
 **Asked:** move the campaign overlay off the quest tracker and minimap, to

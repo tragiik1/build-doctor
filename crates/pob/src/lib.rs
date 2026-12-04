@@ -16,6 +16,7 @@ mod data_dir;
 mod engine;
 mod error;
 mod gear;
+mod gems;
 pub mod input;
 mod install;
 mod item;
@@ -35,6 +36,7 @@ pub use engine::{
 };
 pub use error::{Error, Result};
 pub use gear::{GearSlot, StatValue, StatValues};
+pub use gems::{Gem, GemChange, GemGroup, SCREEN_OFF, SupportInfo};
 pub use install::{Install, InstallProgress, PobVersion};
 pub use item::{ItemInfo, ItemSlot};
 pub use pool::Pool;

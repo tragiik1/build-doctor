@@ -453,7 +453,7 @@ impl Engine {
     }
 }
 
-fn read_outputs(values: Table) -> Result<Outputs> {
+pub(crate) fn read_outputs(values: Table) -> Result<Outputs> {
     values
         .pairs::<String, f64>()
         .map(|pair| pair.map_err(Error::from))
@@ -562,6 +562,26 @@ mod tests {
                 assert_eq!(first.stats.diff(&again.stats), [], "{name}");
             }
         }
+    }
+
+    /// Darkness Enthroned scales socketed rune lines; PoB 0.22+ wrote the
+    /// scaled value back into the item on every save, so these builds never
+    /// settled. They must settle, keep the item's rune line as written, and
+    /// give the same numbers on every fresh load.
+    #[test]
+    #[ignore = "needs a PoB2 install in MIRRORBOUND_POB_DIR"]
+    fn socketed_rune_lines_do_not_compound() {
+        for name in ["MEY40cJToiDI.xml", "WbdBLfSqPxVN.xml", "_hu1-w85QHxP.xml"] {
+            let xml = fixture(name);
+            let first = engine()
+                .load(&xml)
+                .unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert!(first.passes <= 3, "{name}: {} passes", first.passes);
+            let again = engine().load(&first.xml).unwrap();
+            assert_eq!(first.stats.diff(&again.stats), [], "{name} reloaded");
+        }
+        let saved = engine().load(&fixture("_hu1-w85QHxP.xml")).unwrap().xml;
+        assert!(saved.contains("{enchant}{rune}+99 to Spirit"));
     }
 
     fn fixture(name: &str) -> String {

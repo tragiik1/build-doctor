@@ -255,7 +255,46 @@ local function ensureOriginal()
 end
 
 
+-- PoB scales a socketed rune or soul core line by the item's "increased
+-- effect of Socketed Augment Items" for display, and ItemsTab:Save writes
+-- that display value back into the item's text and parses it again. When
+-- PoB cannot match the line to known runes, the parsed line is scaled once
+-- more on the next save, so each save compounds it (Darkness Enthroned:
+-- "+95 to Spirit" becomes 181, then 345, …) and the build never settles.
+-- The calculation already applies the effect to the line's mods; only the
+-- written text compounds. So the text is written as the line stands, and
+-- PoB's calculation is untouched.
+local function keepRuneLines()
+	local Item = common.classes.Item
+	if not Item or Item.bdKeepsRuneLines then
+		return
+	end
+	-- BuildRaw sets the display scalars itself before writing, so they are
+	-- cleared by standing in for that step while it writes.
+	local buildRaw, applyScalars = Item.BuildRaw, Item.ApplySocketedRuneDisplayScalars
+	local function clearScalars(self)
+		for _, modLine in ipairs(self.runeModLines or { }) do
+			modLine.displayValueScalar = nil
+		end
+	end
+	Item.BuildRaw = function(self, ...)
+		self.ApplySocketedRuneDisplayScalars = clearScalars
+		clearScalars(self)
+		local ok, raw = pcall(buildRaw, self, ...)
+		self.ApplySocketedRuneDisplayScalars = nil
+		if self.runeModLines and self.runeModLines[1] then
+			applyScalars(self)
+		end
+		if not ok then
+			error(raw, 0)
+		end
+		return raw
+	end
+	Item.bdKeepsRuneLines = true
+end
+
 function bd_load(xml)
+	keepRuneLines()
 	popups = { }
 	loadBuildFromXML(xml, "mirrorbound")
 	local prompt = takePrompt()
@@ -1257,6 +1296,306 @@ function bd_gem_info(query, level)
 		statSets = sets,
 		qualityAt20 = quality,
 	})
+end
+
+---------------------------------------------------------------------------
+-- Gems: what is socketed, and what-ifs that change it
+---------------------------------------------------------------------------
+
+local function gemEffect(gem)
+	return gem.grantedEffect or (gem.gemData and gem.gemData.grantedEffect)
+end
+
+-- Every skill group as PoB holds it: its gems (with PoB's data on each), the
+-- active skills it makes, and the support gems PoB says can support one of
+-- them. Item-granted groups are listed but marked, since their skill cannot
+-- be swapped.
+function bd_gem_groups()
+	ensureOriginal()
+	local groups = list({ })
+	for index, group in ipairs(build.skillsTab.socketGroupList) do
+		local gems = list({ })
+		for gemIndex, gem in ipairs(group.gemList or { }) do
+			local effect = gemEffect(gem)
+			local gemData = gem.gemData
+			gems[#gems + 1] = {
+				index = gemIndex,
+				name = gem.nameSpec ~= "" and gem.nameSpec or (effect and effect.name) or "",
+				id = gem.gemId,
+				support = effect and effect.support or false,
+				level = gem.level,
+				quality = gem.quality or 0,
+				enabled = gem.enabled ~= false,
+				maxLevel = gemData and gemData.naturalMaxLevel,
+				levels = effect and effect.levels and #effect.levels,
+				tier = gemData and gemData.Tier,
+				family = gemData and gemData.gemFamily,
+				gemType = gemData and gemData.gemType,
+				reqLevel = gem.reqLevel,
+				fromItem = (gem.fromItem or (effect and effect.fromItem)) and true or false,
+			}
+		end
+		local skills = list({ })
+		local supportable = list({ })
+		local seen = { }
+		for _, activeSkill in ipairs(group.displaySkillList or { }) do
+			skills[#skills + 1] = activeSkill.activeEffect.grantedEffect.name
+			for gemId, gemData in pairs(data.gems) do
+				local effect = gemData.grantedEffect
+				if not seen[gemId] and effect and effect.support and not effect.hidden
+					and gemData.gemType == "Support"
+					and calcLib.canGrantedEffectSupportActiveSkill(effect, activeSkill) then
+					seen[gemId] = true
+					supportable[#supportable + 1] = gemId
+				end
+			end
+		end
+		table.sort(supportable)
+		groups[#groups + 1] = {
+			index = index,
+			label = group.label or "",
+			slot = group.slot or "",
+			enabled = group.enabled ~= false,
+			fullDps = group.includeInFullDPS == true,
+			main = index == build.mainSocketGroup,
+			source = group.source and true or false,
+			gems = gems,
+			skills = skills,
+			supportable = supportable,
+		}
+	end
+	return json.encode(groups)
+end
+
+-- A support gem's PoB data, by id: what the Rust side needs to name and
+-- price it.
+function bd_support_info(ids)
+	local out = { }
+	for _, id in ipairs(ids) do
+		local gemData = data.gems[id]
+		if gemData then
+			out[id] = {
+				name = gemData.name,
+				tier = gemData.Tier,
+				family = gemData.gemFamily,
+				reqStr = gemData.reqStr, reqDex = gemData.reqDex, reqInt = gemData.reqInt,
+			}
+		end
+	end
+	return json.encode(out)
+end
+
+-- Applies gem changes to the loaded build. Each change is a table:
+--   { op = "gem", group = g, gem = i, id = "<gem id>" }  replace a gem
+--   { op = "add", group = g, id = "<gem id>" }           add a gem to a group
+--   { op = "level", group = g, gem = i, value = n }
+--   { op = "quality", group = g, gem = i, value = n }
+--   { op = "gemOff", group = g, gem = i }                 untick a gem
+--   { op = "groupOff", group = g }                        untick a group
+-- Returns a function that puts every touched group back exactly.
+local function applyGemChanges(changes)
+	local groups = build.skillsTab.socketGroupList
+	local saved = { }
+	local function keep(g)
+		local group = groups[g]
+		if not group then
+			error("[user] There is no skill group " .. tostring(g), 0)
+		end
+		if not saved[g] then
+			local gems = { }
+			for i, gem in ipairs(group.gemList) do
+				gems[i] = { gem = gem, gemId = gem.gemId, skillId = gem.skillId, nameSpec = gem.nameSpec,
+					level = gem.level, quality = gem.quality, enabled = gem.enabled }
+			end
+			saved[g] = { enabled = group.enabled, count = #group.gemList, gems = gems }
+		end
+		return group
+	end
+	local function gemAt(group, g, i)
+		local gem = group.gemList[i]
+		if not gem then
+			error("[user] Skill group " .. g .. " has no gem " .. tostring(i), 0)
+		end
+		return gem
+	end
+	local function restore()
+		for g, state in pairs(saved) do
+			local group = groups[g]
+			group.enabled = state.enabled
+			for i = #group.gemList, state.count + 1, -1 do
+				table.remove(group.gemList, i)
+			end
+			for i, old in ipairs(state.gems) do
+				local gem = old.gem
+				group.gemList[i] = gem
+				gem.gemId, gem.skillId, gem.nameSpec = old.gemId, old.skillId, old.nameSpec
+				gem.level, gem.quality, gem.enabled = old.level, old.quality, old.enabled
+			end
+			build.skillsTab:ProcessSocketGroup(group)
+		end
+		build.buildFlag = true
+	end
+	local ok, err = pcall(function()
+		for _, change in ipairs(changes) do
+			local g = change.group
+			local group = keep(g)
+			if change.op == "gem" or change.op == "add" then
+				local gemData = data.gems[change.id]
+				if not gemData then
+					error("[user] Path of Building has no gem " .. tostring(change.id), 0)
+				end
+				local gem
+				if change.op == "add" then
+					gem = { level = 1, quality = 0, enabled = true, enableGlobal1 = true, enableGlobal2 = true,
+						count = 1, corruptLevel = 0, corrupted = false, statSet = { index = 1 }, statSetCalcs = { index = 1 } }
+					table.insert(group.gemList, gem)
+				else
+					gem = gemAt(group, g, change.gem)
+				end
+				gem.gemId = gemData.id
+				gem.skillId = gemData.grantedEffectId
+				gem.nameSpec = gemData.name
+				gem.level = gemData.naturalMaxLevel or gem.level
+				gem.quality = gem.quality or 0
+				gem.enabled = true
+			elseif change.op == "level" then
+				gemAt(group, g, change.gem).level = change.value
+			elseif change.op == "quality" then
+				gemAt(group, g, change.gem).quality = change.value
+			elseif change.op == "gemOff" then
+				gemAt(group, g, change.gem).enabled = false
+			elseif change.op == "groupOff" then
+				group.enabled = false
+			else
+				error("unknown gem change " .. tostring(change.op), 0)
+			end
+			build.skillsTab:ProcessSocketGroup(group)
+		end
+	end)
+	dirty = true
+	if not ok then
+		restore()
+		error(err, 0)
+	end
+	return restore
+end
+
+-- The build with gem changes: PoB's settled output, the requested output
+-- values and PoB's warnings. The build is restored afterwards.
+function bd_with_gems(changes, keys)
+	assert(loadedXml, "no build loaded")
+	ensureOriginal()
+	local restore = applyGemChanges(changes)
+	local ok, xml, passes = pcall(bd_settle)
+	local values = ok and xml and outputValues(keys)
+	local warnings = ok and xml and currentWarnings()
+	restore()
+	if not ok then
+		error(xml, 0)
+	end
+	return xml, passes, values, warnings
+end
+
+-- One recalculation with gem changes, returning only the requested output
+-- values: a quick screen whose answer is then confirmed with bd_with_gems.
+function bd_probe_gems(changes, keys)
+	assert(loadedXml, "no build loaded")
+	ensureOriginal()
+	local restore = applyGemChanges(changes)
+	local ok, values = pcall(function()
+		build.buildFlag = true
+		frame()
+		return outputValues(keys)
+	end)
+	restore()
+	if not ok then
+		error(values, 0)
+	end
+	return values
+end
+
+-- In a screen, the id that means "this gem switched off".
+local OFF = "off"
+
+-- Screens many gems for one place in a skill group with PoB's fast
+-- calculator (the one PoB's gem picker sorts by): each id is tried in turn
+-- as gem `gemIndex` of group `g` (or as a new gem when gemIndex is past the
+-- end), and the requested outputs are returned per id; the id "off" tries
+-- the group without the gem there. Minion values are
+-- read from "Minion.<key>". A screen only ranks; what it finds is confirmed
+-- with bd_with_gems.
+function bd_screen_gems(g, gemIndex, ids, keys)
+	assert(loadedXml, "no build loaded")
+	ensureOriginal()
+	local group = build.skillsTab.socketGroupList[g]
+	if not group then
+		error("[user] There is no skill group " .. tostring(g), 0)
+	end
+	local calcFunc = build.calcsTab:GetMiscCalculator()
+	local fast = { nodeAlloc = true, requirementsItems = true, requirementsGems = true, skipEHP = false }
+	local gemList = group.gemList
+	-- Calculating with a gem can leave fields on the instance (a minion
+	-- choice, say), so every field is put back as it was.
+	local old = gemList[gemIndex]
+	local saved = { }
+	for k, v in pairs(old or { }) do saved[k] = v end
+	local out = { }
+	dirty = true
+	local ok, err = pcall(function()
+		for _, id in ipairs(ids) do
+			local gemData = data.gems[id]
+			if id == OFF and old then
+				-- The group without this gem.
+				old.enabled = false
+				local values = { }
+				local output = calcFunc(nil, nil, fast)
+				for _, key in ipairs(keys) do
+					local minionKey = key:match("^Minion%.(.+)$")
+					local value = minionKey and output.Minion and output.Minion[minionKey] or (not minionKey and output[key])
+					if type(value) == "number" then values[key] = value end
+				end
+				out[id] = values
+				old.enabled = saved.enabled
+			elseif gemData then
+				local gem = gemList[gemIndex]
+				if not gem then
+					gem = { quality = 0, count = 1, enabled = true, enableGlobal1 = true, enableGlobal2 = true,
+						corruptLevel = 0, corrupted = false, statSet = { index = 1 }, statSetCalcs = { index = 1 } }
+					gemList[gemIndex] = gem
+				end
+				gem.gemData = gemData
+				gem.gemId, gem.skillId, gem.nameSpec = gemData.id, gemData.grantedEffectId, gemData.name
+				gem.level = gemData.naturalMaxLevel or 1
+				local output = calcFunc(nil, nil, fast)
+				local values = { }
+				for _, key in ipairs(keys) do
+					local minionKey = key:match("^Minion%.(.+)$")
+					local value
+					if minionKey then
+						value = output.Minion and output.Minion[minionKey]
+					else
+						value = output[key]
+					end
+					if type(value) == "number" then
+						values[key] = value
+					end
+				end
+				out[id] = values
+			end
+		end
+	end)
+	if old then
+		for k in pairs(old) do old[k] = nil end
+		for k, v in pairs(saved) do old[k] = v end
+	else
+		gemList[gemIndex] = nil
+	end
+	build.skillsTab:ProcessSocketGroup(group)
+	build.buildFlag = true
+	if not ok then
+		error(err, 0)
+	end
+	return out
 end
 
 function bd_take_log()
