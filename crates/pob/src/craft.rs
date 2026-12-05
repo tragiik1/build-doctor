@@ -60,12 +60,54 @@ pub struct ModOption {
     /// The trade site's stats for the lines it lists, with the tier's lowest roll.
     #[serde(default)]
     pub trade: Vec<TradeStat>,
+    /// Character level an item with this tier needs (PoB: 80% of the
+    /// tier's level, rounded down).
+    #[serde(default)]
+    pub need: u32,
+    /// The item already has a mod of this group (listed only with
+    /// [`Engine::gear_mods_at`], for a better tier).
+    #[serde(default)]
+    pub have: bool,
+    /// With [`Engine::gear_mods_at`]: the group's top tier, when the
+    /// character cannot wear it yet.
+    #[serde(default)]
+    pub later: Option<Box<ModOption>>,
+    /// With [`Engine::gear_mods_at`]: no tier of the group fits the
+    /// character's level; this is the top tier.
+    #[serde(default)]
+    pub only_later: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TradeStat {
     pub id: String,
     pub min: Option<f64>,
+}
+
+/// A worn item as [`Engine::build_parts`] reads it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WornItem {
+    pub slot: String,
+    pub name: String,
+    pub base: String,
+    pub rarity: String,
+    /// Character level the item needs.
+    pub req_level: u32,
+    pub trade_category: Option<String>,
+    /// The item's text as PoB writes it.
+    pub raw: String,
+}
+
+/// What a build is made of, for comparing builds.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BuildParts {
+    pub items: Vec<WornItem>,
+    /// Allocated main-tree nodes (not class start, sockets or attribute
+    /// choices).
+    pub nodes: Vec<crate::NodeRef>,
+    /// Allocated ascendancy nodes.
+    pub ascendancy: Vec<crate::NodeRef>,
 }
 
 /// A swap to screen: explicit lines taken out, lines put in.
@@ -91,6 +133,25 @@ impl Engine {
             return Ok(Vec::new());
         }
         serde_json::from_str(&json).map_err(|e| Error::Pob(format!("gear mods: {e}")))
+    }
+
+    /// As [`Engine::gear_mods`], with each group's tier the best a
+    /// character of `level` can wear (from an item of any item level),
+    /// groups the item has included for a better tier, and the top tier
+    /// noted when it needs a higher level.
+    pub fn gear_mods_at(&self, level: u32) -> Result<Vec<WornMods>> {
+        let json: String = self.call("bd_gear_mods", level)?;
+        if json == "{}" {
+            return Ok(Vec::new());
+        }
+        serde_json::from_str(&json).map_err(|e| Error::Pob(format!("gear mods: {e}")))
+    }
+
+    /// What the build is made of: worn items, main-tree and ascendancy
+    /// nodes.
+    pub fn build_parts(&self) -> Result<BuildParts> {
+        let json: String = self.call("bd_build_parts", ())?;
+        serde_json::from_str(&json).map_err(|e| Error::Pob(format!("build parts: {e}")))
     }
 
     /// Screens mod swaps on the item in `slot` with PoB's fast calculator

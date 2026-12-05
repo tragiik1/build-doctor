@@ -37,7 +37,7 @@ const SCREEN_CHUNK: usize = 16;
 /// differs by more than this share of the gain (and by more than MIN_SCORE).
 const CONDITION_SHARE: f64 = 0.25;
 /// Fixes checked against the build without its combat conditions.
-const CONDITION_CHECKED: usize = 8;
+pub(crate) const CONDITION_CHECKED: usize = 8;
 /// Disabled skill groups that mark a build file as a guide.
 const GUIDE_GROUPS: usize = 4;
 
@@ -49,7 +49,7 @@ const ATTRIBUTES: [(&str, &str); 3] = [
     ("Int", "Intelligence"),
 ];
 
-const SCREEN_KEYS: &[&str] = &[
+pub(crate) const SCREEN_KEYS: &[&str] = &[
     "CombinedDPS",
     "TotalDPS",
     "Minion.CombinedDPS",
@@ -66,10 +66,10 @@ const SCREEN_KEYS: &[&str] = &[
 const DAMAGE_KEYS: &[&str] = &["CombinedDPS", "TotalDPS", "Minion.CombinedDPS"];
 
 /// Exchange ids for what a fix costs.
-const UNCUT_SKILL: &str = "Metadata/Items/Gems/SkillGemUncut";
-const UNCUT_SPIRIT: &str = "Metadata/Items/Gems/ReservationGemUncut";
-const UNCUT_SUPPORT: &str = "Metadata/Items/Gems/SupportGemUncut";
-const PRISM: &str = "Metadata/Items/Currency/CurrencyGemQuality";
+pub(crate) const UNCUT_SKILL: &str = "Metadata/Items/Gems/SkillGemUncut";
+pub(crate) const UNCUT_SPIRIT: &str = "Metadata/Items/Gems/ReservationGemUncut";
+pub(crate) const UNCUT_SUPPORT: &str = "Metadata/Items/Gems/SupportGemUncut";
+pub(crate) const PRISM: &str = "Metadata/Items/Currency/CurrencyGemQuality";
 
 #[derive(Debug, Clone, Default)]
 pub struct FixOptions {
@@ -125,6 +125,10 @@ pub enum FixKind {
     GemQuality,
     Tree,
     Gear,
+    /// An ascendancy node swapped for another.
+    Ascendancy,
+    /// A unique item in place of the worn one.
+    Unique,
 }
 
 /// Cheapest first.
@@ -226,15 +230,15 @@ pub struct SpiritChoice {
 
 /// How damage is read for the score, fixed by the build before any change.
 #[derive(Debug, Clone, Copy)]
-enum DamageMeasure {
+pub(crate) enum DamageMeasure {
     Combined,
     Hit,
 }
 
 #[derive(Debug, Clone, Copy)]
-struct Scale {
-    damage: DamageMeasure,
-    defence_weight: f64,
+pub(crate) struct Scale {
+    pub(crate) damage: DamageMeasure,
+    pub(crate) defence_weight: f64,
 }
 
 impl Scale {
@@ -245,14 +249,14 @@ impl Scale {
         }
     }
 
-    fn parts(&self, before: &Summary, after: &Summary) -> (f64, f64) {
+    pub(crate) fn parts(&self, before: &Summary, after: &Summary) -> (f64, f64) {
         (
             pct(self.damage(before), self.damage(after)),
             pct(defence(before), defence(after)),
         )
     }
 
-    fn score(&self, before: &Summary, after: &Summary) -> f64 {
+    pub(crate) fn score(&self, before: &Summary, after: &Summary) -> f64 {
         let (d, e) = self.parts(before, after);
         d + self.defence_weight * e
     }
@@ -264,7 +268,7 @@ fn defence(s: &Summary) -> f64 {
 }
 
 /// A screen's outputs as a summary.
-fn screened_summary(o: &Outputs) -> Summary {
+pub(crate) fn screened_summary(o: &Outputs) -> Summary {
     let get = |k: &str| o.get(k).copied().unwrap_or(0.0);
     Summary {
         full_dps: 0.0,
@@ -282,42 +286,50 @@ fn screened_summary(o: &Outputs) -> Summary {
 
 /// A change to measure.
 #[derive(Debug, Clone)]
-enum Change {
+pub(crate) enum Change {
     Gems(Vec<GemChange>),
-    Item { slot: String, raw: String },
+    Item {
+        slot: String,
+        raw: String,
+    },
+    /// Passive nodes refunded and taken, same points.
+    Tree {
+        remove: Vec<u32>,
+        add: Vec<u32>,
+    },
 }
 
 /// A change worth measuring, with what the page will say about it.
 #[derive(Debug, Clone)]
-struct Candidate {
-    kind: FixKind,
-    change: Change,
-    change_text: String,
-    action: String,
-    place: String,
-    lose: Option<String>,
-    cost: Cost,
-    trade_url: Option<String>,
+pub(crate) struct Candidate {
+    pub(crate) kind: FixKind,
+    pub(crate) change: Change,
+    pub(crate) change_text: String,
+    pub(crate) action: String,
+    pub(crate) place: String,
+    pub(crate) lose: Option<String>,
+    pub(crate) cost: Cost,
+    pub(crate) trade_url: Option<String>,
     /// Shown even under MIN_SCORE (it fixes a requirement).
-    required: bool,
+    pub(crate) required: bool,
     /// The problem it fixes ("Spirit", "Strength", "Fire Resistance").
-    problem: Option<String>,
+    pub(crate) problem: Option<String>,
 }
 
 #[derive(Debug, Clone)]
-struct Measured {
-    summary: Summary,
-    spirit_free: Option<f64>,
+pub(crate) struct Measured {
+    pub(crate) summary: Summary,
+    pub(crate) spirit_free: Option<f64>,
     /// PoB's warnings with the change.
-    warnings: Vec<String>,
+    pub(crate) warnings: Vec<String>,
     /// Fire, cold and lightning resistance with the change.
-    resists: [f64; 3],
+    pub(crate) resists: [f64; 3],
     /// Strength, Dexterity and Intelligence with the change, and what the
     /// gems and gear need.
-    attributes: [(f64, f64); 3],
+    pub(crate) attributes: [(f64, f64); 3],
 }
 
-fn resists(stats: &pob::StatSheet) -> [f64; 3] {
+pub(crate) fn resists(stats: &pob::StatSheet) -> [f64; 3] {
     RESISTANCES.map(|e| stats.player(&format!("{e}Resist")).unwrap_or(0.0))
 }
 
@@ -357,7 +369,7 @@ fn attributes(stats: &pob::StatSheet) -> [(f64, f64); 3] {
 
 /// A warning with its numbers taken out, so "needs 120 Strength" and
 /// "needs 130 Strength" are the same warning.
-fn warning_key(w: &str) -> String {
+pub(crate) fn warning_key(w: &str) -> String {
     w.chars().filter(|c| !c.is_ascii_digit()).collect()
 }
 
@@ -908,7 +920,7 @@ pub fn fixes(
 /// Best first: fixes for the build's problems (Spirit over budget, an unmet
 /// attribute requirement, an uncapped resistance) first, then the cheapest
 /// cost tag, highest score within a tag.
-fn rank(fixes: &mut [Fix]) {
+pub(crate) fn rank(fixes: &mut [Fix]) {
     fixes.sort_by(|a, b| {
         a.problem
             .is_none()
@@ -943,7 +955,7 @@ impl Fix {
     }
 
     /// What a fix gains: the new support or mod, without its place.
-    fn gain_key(&self) -> String {
+    pub(crate) fn gain_key(&self) -> String {
         let gained = match self
             .action
             .rsplit_once(" also has ")
@@ -962,7 +974,7 @@ impl Fix {
 }
 
 /// Where a fix acts, so only the best change per place is kept.
-fn place_key(f: &Fix) -> String {
+pub(crate) fn place_key(f: &Fix) -> String {
     match f.kind {
         FixKind::Gear | FixKind::Attribute | FixKind::Resistance => format!("gear {}", f.place),
         _ => format!("{} {}", f.place, f.lose.as_deref().unwrap_or(&f.action)),
@@ -1027,7 +1039,7 @@ fn thousands(v: f64) -> String {
     if n < 0 { format!("-{out}") } else { out }
 }
 
-fn group_skill(g: &GemGroup) -> String {
+pub(crate) fn group_skill(g: &GemGroup) -> String {
     g.skills
         .first()
         .cloned()
@@ -1511,7 +1523,7 @@ fn options_for<'a>(w: &'a WornMods, lines: &[String]) -> Option<Vec<&'a ModOptio
 }
 
 /// "an amulet", "a helmet", "boots", "gloves".
-fn with_article(what: &str) -> String {
+pub(crate) fn with_article(what: &str) -> String {
     if what.ends_with('s') {
         what.to_owned()
     } else if what.starts_with(['a', 'e', 'i', 'o', 'u']) {
@@ -1521,7 +1533,7 @@ fn with_article(what: &str) -> String {
     }
 }
 
-fn slot_name(slot: &str) -> String {
+pub(crate) fn slot_name(slot: &str) -> String {
     match slot {
         "Body Armour" => "body armour".into(),
         "Weapon 1" => "weapon".into(),
@@ -1667,7 +1679,7 @@ fn gear_candidates(
 }
 
 /// A trade search for the same base with the new mod at its tier's lowest roll.
-fn trade_link(league: &str, base: &str, stats: &[TradeStat]) -> String {
+pub(crate) fn trade_link(league: &str, base: &str, stats: &[TradeStat]) -> String {
     let filters: Vec<serde_json::Value> = stats
         .iter()
         .map(|s| match s.min {
@@ -1701,7 +1713,7 @@ fn measure(
     Ok(pool.map(xml, Some(stats), jobs, measure_one)?)
 }
 
-fn measure_one(e: &pob::Engine, change: Change) -> pob::Result<Option<Measured>> {
+pub(crate) fn measure_one(e: &pob::Engine, change: Change) -> pob::Result<Option<Measured>> {
     Ok(match change {
         Change::Gems(changes) => {
             e.with_gems(&changes, &["SpiritUnreserved"])
@@ -1714,6 +1726,15 @@ fn measure_one(e: &pob::Engine, change: Change) -> pob::Result<Option<Measured>>
                     warnings,
                 })
         }
+        Change::Tree { remove, add } => e.try_tree(&remove, &add).ok().and_then(|t| {
+            (t.points_after == t.points_before && t.asc_after == t.asc_before).then(|| Measured {
+                summary: Summary::from_stats(&t.calc.stats),
+                spirit_free: None,
+                resists: resists(&t.calc.stats),
+                attributes: attributes(&t.calc.stats),
+                warnings: t.new_warnings,
+            })
+        }),
         Change::Item { slot, raw } => {
             e.with_item(&raw, &slot)
                 .ok()
@@ -1730,7 +1751,7 @@ fn measure_one(e: &pob::Engine, change: Change) -> pob::Result<Option<Measured>>
 
 /// Remeasures each fix without the build's combat conditions and flags the
 /// ones whose gain depends on them.
-fn mark_conditions(
+pub(crate) fn mark_conditions(
     pool: &Pool,
     xml: &str,
     conditions: &[&pob::Assumption],

@@ -285,7 +285,7 @@ struct Pair<'a> {
 /// The cheapest set of removal options freeing exactly `points`, with no
 /// node in common with each other or with `avoid`. Cost is the sum of each
 /// option's screened loss, an estimate the pair screen then checks.
-fn cheapest_removals<'a>(
+pub(crate) fn cheapest_removals<'a>(
     options: &[(&'a TreeOption, f64)],
     points: u32,
     avoid: &HashSet<u32>,

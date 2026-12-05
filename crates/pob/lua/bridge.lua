@@ -596,6 +596,11 @@ local function normalPoints()
 	return used - math.min(ws1 or 0, ws2 or 0)
 end
 
+local function ascendancyPoints()
+	local _, asc = build.spec:CountAllocNodes()
+	return asc
+end
+
 -- The numbers a ranking needs, from one calculator output table.
 local function summarise(output)
 	local minHit
@@ -623,7 +628,7 @@ end
 
 -- A node as the Rust side sees it: id, name, type and its stat lines.
 local function nodeInfo(node)
-	local stats = { }
+	local stats = setmetatable({ }, { __jsontype = "array" })
 	for _, line in ipairs(node.sd or { }) do
 		stats[#stats + 1] = StripEscapes(tostring(line))
 	end
@@ -657,7 +662,7 @@ end
 --
 -- `part` and `parts` split the work between engines: this call screens the
 -- nodes whose position in id order is `part` modulo `parts`.
-function bd_tree_screen(maxDistance, part, parts)
+function bd_tree_screen(maxDistance, part, parts, only)
 	ensureOriginal()
 	local spec = build.spec
 	local calcFunc, baseOutput = build.calcsTab:GetMiscCalculator()
@@ -669,7 +674,8 @@ function bd_tree_screen(maxDistance, part, parts)
 	for index, id in ipairs(ids) do
 		local node = spec.nodes[id]
 		if (index - 1) % parts == part and isTreeCandidate(node) and not granted[id] then
-			if not node.alloc and node.path and node.pathDist and node.pathDist <= maxDistance then
+			if not node.alloc and node.path and node.pathDist and node.pathDist <= maxDistance
+				and (not only or only[id]) then
 				local path = { }
 				for _, pathNode in ipairs(node.path) do
 					path[pathNode] = true
@@ -721,6 +727,7 @@ function bd_try_tree(removeIds, addIds)
 	local before = { }
 	for id in pairs(spec.allocNodes) do before[id] = true end
 	local pointsBefore = normalPoints()
+	local ascBefore = ascendancyPoints()
 	local warningsBefore = { }
 	for _, w in ipairs(currentWarnings()) do warningsBefore[w] = true end
 
@@ -750,7 +757,8 @@ function bd_try_tree(removeIds, addIds)
 			if not warningsBefore[w] then newWarnings[#newWarnings + 1] = w end
 		end
 		return { xml = xml, passes = passes, added = added, removed = removed,
-			pointsBefore = pointsBefore, pointsAfter = pointsAfter, newWarnings = newWarnings }
+			pointsBefore = pointsBefore, pointsAfter = pointsAfter,
+			ascBefore = ascBefore, ascAfter = ascendancyPoints(), newWarnings = newWarnings }
 	end)
 	spec:RestoreUndoState(undo)
 	build.buildFlag = true
@@ -1432,6 +1440,8 @@ function bd_support_info(ids)
 				tier = gemData.Tier,
 				family = gemData.gemFamily,
 				reqStr = gemData.reqStr, reqDex = gemData.reqDex, reqInt = gemData.reqInt,
+				reqLevel = gemData.grantedEffect and gemData.grantedEffect.levels
+					and gemData.grantedEffect.levels[1] and gemData.grantedEffect.levels[1].levelRequirement or 0,
 			}
 		end
 	end
@@ -1724,7 +1734,16 @@ local function tradeIds(category)
 	return ids
 end
 
-local function gearMods(item, category)
+-- Character level an item needs for a mod tier (PoB's Item:Craft rule).
+local function modNeed(mod)
+	return math.floor((mod.level or 0) * 0.8)
+end
+
+-- With `charLevel`, each group's tier is the best a character of that level
+-- can wear (from any item level), groups the item already has are included
+-- (for a better tier), and the group's top tier is added as `later` when a
+-- character of that level cannot wear it yet.
+local function gearMods(item, category, charLevel)
 	local affixes = item.affixes or data.itemMods.Item
 	local ilvl = item.itemLevel or 100
 	local byKey = { }
@@ -1787,18 +1806,26 @@ local function gearMods(item, category)
 		end
 	end
 	local tradeById = category and tradeIds(category) or { }
-	local best = { }
+	local best, top = { }, { }
 	for modId, mod in pairs(affixes) do
-		if (mod.type == "Prefix" or mod.type == "Suffix") and mod.group and not have[mod.group]
-			and (mod.level or 0) <= ilvl and item:GetModSpawnWeight(mod) > 0 then
+		if (mod.type == "Prefix" or mod.type == "Suffix") and mod.group
+			and (charLevel or not have[mod.group]) and item:GetModSpawnWeight(mod) > 0 then
+			local fits
+			if charLevel then
+				fits = modNeed(mod) <= charLevel
+			else
+				fits = (mod.level or 0) <= ilvl
+			end
 			local current = best[mod.group]
-			if not current or mod.level > current.mod.level then
+			if fits and (not current or mod.level > current.mod.level) then
 				best[mod.group] = { id = modId, mod = mod }
+			end
+			if charLevel and (not top[mod.group] or mod.level > top[mod.group].mod.level) then
+				top[mod.group] = { id = modId, mod = mod }
 			end
 		end
 	end
-	local options = list({ })
-	for group, entry in pairs(best) do
+	local function option(entry, group)
 		local lines = list({ })
 		for _, line in ipairs(entry.mod) do
 			lines[#lines + 1] = itemLib.applyRange(line, 0.5)
@@ -1813,8 +1840,28 @@ local function gearMods(item, category)
 				trade[#trade + 1] = { id = id, min = lo and hi and math.min(lo, hi) or nil }
 			end
 		end
-		options[#options + 1] = { id = entry.id, type = entry.mod.type, group = group,
-			level = entry.mod.level, lines = lines, ranges = ranges, trade = trade }
+		return { id = entry.id, type = entry.mod.type, group = group, level = entry.mod.level,
+			need = modNeed(entry.mod), have = have[group] or false,
+			lines = lines, ranges = ranges, trade = trade }
+	end
+	local options = list({ })
+	for group, entry in pairs(best) do
+		local o = option(entry, group)
+		local t = top[group]
+		if t and t.id ~= entry.id then
+			o.later = option(t, group)
+		end
+		options[#options + 1] = o
+	end
+	-- Groups only reachable above the character's level.
+	if charLevel then
+		for group, t in pairs(top) do
+			if not best[group] then
+				local o = option(t, group)
+				o.onlyLater = true
+				options[#options + 1] = o
+			end
+		end
 	end
 	table.sort(options, function(a, b) return a.id < b.id end)
 	return mods, options
@@ -1822,19 +1869,50 @@ end
 
 -- Every worn item a trade search can replace, with its mods matched to
 -- PoB's mod table and the mods its base can still roll.
-function bd_gear_mods()
+function bd_gear_mods(charLevel)
 	ensureOriginal()
 	local out = list({ })
 	for _, slot in ipairs(build.itemsTab.orderedSlots) do
 		local slotName = slot.slotName
 		local _, item, tradeCategory, category = gearSlot(slotName)
 		if item and not slotName:find("Swap") and slot:IsShown() and item.rarity ~= "UNIQUE" and item.rarity ~= "RELIC" then
-			local mods, options = gearMods(item, category)
+			local mods, options = gearMods(item, category, charLevel)
 			out[#out + 1] = { slot = slotName, name = item.name, base = item.baseName, rarity = item.rarity,
 				itemLevel = item.itemLevel, tradeCategory = tradeCategory, mods = mods, options = options }
 		end
 	end
 	return json.encode(out)
+end
+
+-- What a build is made of, for comparing builds: every worn item (uniques
+-- too) with its level requirement and text, the main-tree nodes it has
+-- allocated, and its allocated ascendancy nodes.
+function bd_build_parts()
+	ensureOriginal()
+	local items = list({ })
+	for _, slot in ipairs(build.itemsTab.orderedSlots) do
+		local slotName = slot.slotName
+		local _, item, tradeCategory = gearSlot(slotName)
+		if item and not slotName:find("Swap") and slot:IsShown() then
+			local req = item.requirements or { }
+			items[#items + 1] = { slot = slotName, name = item.name, base = item.baseName,
+				rarity = item.rarity, reqLevel = req.level or 0, tradeCategory = tradeCategory,
+				raw = item:BuildRaw() }
+		end
+	end
+	local nodes, ascendancy = list({ }), list({ })
+	for id, node in pairs(build.spec.allocNodes) do
+		if node.ascendancyName then
+			if node.type ~= "AscendClassStart" and not node.isMultipleChoiceOption then
+				ascendancy[#ascendancy + 1] = nodeInfo(node)
+			end
+		elseif isTreeCandidate(node) then
+			nodes[#nodes + 1] = nodeInfo(node)
+		end
+	end
+	table.sort(nodes, function(a, b) return a.id < b.id end)
+	table.sort(ascendancy, function(a, b) return a.id < b.id end)
+	return json.encode({ items = items, nodes = nodes, ascendancy = ascendancy })
 end
 
 -- The worn item in `slotName` with explicit lines `remove` taken out and

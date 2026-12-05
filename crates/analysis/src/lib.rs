@@ -25,6 +25,7 @@ pub mod overview;
 pub mod plan;
 pub mod realistic;
 pub mod search;
+pub mod transplant;
 
 use pob::Summary;
 use serde::Serialize;
@@ -39,6 +40,7 @@ pub use overview::{Overview, overview};
 pub use plan::{Goal, Plan, PlanOptions, PlanProgress, plan};
 pub use realistic::{Realistic, realistic};
 pub use search::{Search, search};
+pub use transplant::{Transplant, TransplantOptions, transplant};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

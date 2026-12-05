@@ -13,6 +13,7 @@ mod item;
 mod market;
 mod realistic;
 mod todo;
+mod transplant;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -86,6 +87,26 @@ enum Command {
         pob: String,
         #[arg(long)]
         jobs: Option<usize>,
+    },
+
+    /// The build compared with up to 10 reference builds of the same main
+    /// skill and ascendancy, each difference measured in the build.
+    Transplant {
+        /// A PoB code, a path to a code or XML file, or a build link.
+        build: String,
+        /// Reference builds, each a PoB code, a file or a build link.
+        #[arg(required = true, num_args = 1..=10)]
+        references: Vec<String>,
+        #[arg(long, default_value = PINNED_POB)]
+        pob: String,
+        #[arg(long)]
+        jobs: Option<usize>,
+        /// Trade league, for search links and gem prices.
+        #[arg(long)]
+        league: Option<String>,
+        /// Skip the exchange prices (no network).
+        #[arg(long)]
+        offline: bool,
     },
 
     /// What to change on the character, in what order: real changes (gems,
@@ -504,6 +525,26 @@ fn run(cli: Cli) -> AnyResult<ExitCode> {
             let pool = pob::Pool::new(&installed(&data, &pob)?, jobs.unwrap_or_else(default_jobs))?;
             let xml = pob::input::read_build(&build)?;
             return fixes::run(&pool, &xml, data.root(), league, tree, offline, cli.json);
+        }
+        Command::Transplant {
+            build,
+            references,
+            pob,
+            jobs,
+            league,
+            offline,
+        } => {
+            let pool = pob::Pool::new(&installed(&data, &pob)?, jobs.unwrap_or_else(default_jobs))?;
+            let xml = pob::input::read_build(&build)?;
+            return transplant::run(
+                &pool,
+                &xml,
+                &references,
+                data.root(),
+                league,
+                offline,
+                cli.json,
+            );
         }
         Command::Audit {
             build,

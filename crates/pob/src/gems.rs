@@ -81,6 +81,9 @@ pub struct SupportInfo {
     pub req_str: Option<f64>,
     pub req_dex: Option<f64>,
     pub req_int: Option<f64>,
+    /// Character level the support needs.
+    #[serde(default)]
+    pub req_level: u32,
 }
 
 /// A change to the build's gems. Group and gem are PoB's 1-based indices.

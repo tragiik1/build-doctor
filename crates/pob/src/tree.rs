@@ -59,13 +59,14 @@ impl Summary {
 }
 
 /// A passive node, by PoB's id and display name.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct NodeRef {
     pub id: u32,
     pub name: String,
     /// PoB's node type: "Normal", "Notable", "Keystone", …
     pub kind: String,
     /// The node's stat lines as PoB shows them.
+    #[serde(default)]
     pub stats: Vec<String>,
 }
 
@@ -98,6 +99,9 @@ pub struct TreeTrial {
     pub removed: Vec<NodeRef>,
     pub points_before: u32,
     pub points_after: u32,
+    /// Ascendancy points spent before and after.
+    pub asc_before: u32,
+    pub asc_after: u32,
     /// PoB warnings this change introduces (unmet requirements, …).
     pub new_warnings: Vec<String>,
 }
@@ -107,7 +111,40 @@ impl Engine {
     /// allocated node (with its dependents). `part` of `parts` splits the
     /// work between engines; one engine screens everything with `0, 1`.
     pub fn tree_screen(&self, max_distance: u32, part: usize, parts: usize) -> Result<TreeScreen> {
-        let result: Table = self.call("bd_tree_screen", (max_distance, part, parts.max(1)))?;
+        self.screen_tree(max_distance, part, parts, None)
+    }
+
+    /// As [`Engine::tree_screen`], with additions limited to the nodes in
+    /// `only` (removals are all screened).
+    pub fn tree_screen_only(
+        &self,
+        max_distance: u32,
+        part: usize,
+        parts: usize,
+        only: &[u32],
+    ) -> Result<TreeScreen> {
+        self.screen_tree(max_distance, part, parts, Some(only))
+    }
+
+    fn screen_tree(
+        &self,
+        max_distance: u32,
+        part: usize,
+        parts: usize,
+        only: Option<&[u32]>,
+    ) -> Result<TreeScreen> {
+        let only = match only {
+            Some(ids) => {
+                let t = self.lua.create_table()?;
+                for id in ids {
+                    t.set(*id, true)?;
+                }
+                Some(t)
+            }
+            None => None,
+        };
+        let result: Table =
+            self.call("bd_tree_screen", (max_distance, part, parts.max(1), only))?;
         let options = |key: &str| -> Result<Vec<TreeOption>> {
             result
                 .get::<Vec<Table>>(key)?
@@ -155,6 +192,8 @@ impl Engine {
             removed: refs("removed")?,
             points_before: t.get("pointsBefore")?,
             points_after: t.get("pointsAfter")?,
+            asc_before: t.get("ascBefore")?,
+            asc_after: t.get("ascAfter")?,
             new_warnings: t.get("newWarnings")?,
         })
     }

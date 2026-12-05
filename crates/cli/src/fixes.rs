@@ -80,7 +80,7 @@ pub fn run(
     Ok(ExitCode::SUCCESS)
 }
 
-fn print_fix(n: usize, f: &Fix) {
+pub(crate) fn print_fix(n: usize, f: &Fix) {
     let cost = match f.cost.tag {
         CostTag::Free => "free".to_owned(),
         CostTag::Gold => "gold (respec)".to_owned(),
