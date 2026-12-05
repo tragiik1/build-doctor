@@ -127,8 +127,36 @@ impl Pool {
         T: Send + 'static,
         F: Fn(&Engine, I) -> Result<T> + Send + Sync + 'static,
     {
+        let xml: Arc<str> = Arc::from(xml);
+        let items = items.into_iter().map(|i| (Arc::clone(&xml), i)).collect();
+        self.run(items, expected, job)
+    }
+
+    /// Runs `job` once per build, each with its own build loaded, spread
+    /// over the engines; results in input order.
+    pub fn map_builds<T, F>(&self, builds: &[String], job: F) -> Result<Vec<T>>
+    where
+        T: Send + 'static,
+        F: Fn(&Engine) -> Result<T> + Send + Sync + 'static,
+    {
+        let items = builds.iter().map(|x| (Arc::from(x.as_str()), ())).collect();
+        self.run(items, None, move |e, ()| job(e))
+    }
+
+    fn run<I, T, F>(
+        &self,
+        items: Vec<(Arc<str>, I)>,
+        expected: Option<&StatSheet>,
+        job: F,
+    ) -> Result<Vec<T>>
+    where
+        I: Send + 'static,
+        T: Send + 'static,
+        F: Fn(&Engine, I) -> Result<T> + Send + Sync + 'static,
+    {
+        type Queue<I> = VecDeque<(usize, Arc<str>, I)>;
         struct Shared<I, T> {
-            queue: Mutex<VecDeque<(usize, I)>>,
+            queue: Mutex<Queue<I>>,
             results: Mutex<Vec<Option<T>>>,
             failure: Mutex<Option<Error>>,
         }
@@ -137,12 +165,17 @@ impl Pool {
             return Ok(Vec::new());
         }
         let shared = Arc::new(Shared {
-            queue: Mutex::new(items.into_iter().enumerate().collect()),
+            queue: Mutex::new(
+                items
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, (xml, item))| (i, xml, item))
+                    .collect(),
+            ),
             results: Mutex::new((0..count).map(|_| None).collect()),
             failure: Mutex::new(None),
         });
         let job = Arc::new(job);
-        let xml: Arc<str> = Arc::from(xml);
         let expected = expected.cloned().map(Arc::new);
         let (done_tx, done_rx) = mpsc::channel::<()>();
 
@@ -150,23 +183,30 @@ impl Pool {
         for (tx, _) in &self.workers[..active] {
             let shared = Arc::clone(&shared);
             let job = Arc::clone(&job);
-            let xml = Arc::clone(&xml);
             let expected = expected.clone();
             let done = done_tx.clone();
             let task: Task = Box::new(move |slot: &mut Slot| {
                 let result = (|| -> Result<()> {
-                    slot.ensure_loaded(&xml, expected.as_deref())?;
+                    // Each build is loaded (and checked) once per worker.
+                    let mut checked: Option<Arc<str>> = None;
                     loop {
                         if lock(&shared.failure).is_some() {
                             return Ok(());
                         }
-                        let Some((index, item)) = lock(&shared.queue).pop_front() else {
+                        let Some((index, xml, item)) = lock(&shared.queue).pop_front() else {
                             break;
                         };
+                        if checked.as_deref() != Some(&*xml) {
+                            slot.ensure_loaded(&xml, expected.as_deref())?;
+                            checked = Some(Arc::clone(&xml));
+                        }
                         let value = job(&slot.engine, item)?;
                         lock(&shared.results)[index] = Some(value);
                     }
-                    slot.engine.ensure_original().map(drop)
+                    if checked.is_some() {
+                        slot.engine.ensure_original()?;
+                    }
+                    Ok(())
                 })();
                 if let Err(err) = result {
                     lock(&shared.failure).get_or_insert(err);

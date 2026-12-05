@@ -19,7 +19,7 @@
 
 | Page | What it does |
 | --- | --- |
-| **Build** | What to fix first, in order. Every gain is measured by Path of Building. |
+| **Build** | What to fix first, in order, and what builds you paste do that yours does not. Every gain is measured by Path of Building. |
 | **Diagnosis** | Problems, fixes and what one more skill level is worth. |
 | **Gear** | What each stat is worth to you, and a trade search ranked by it. |
 | **Items** | Upgrade or not, slot by slot, for any item you copy in game. |

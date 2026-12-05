@@ -401,6 +401,50 @@ async fn fixes(
     Ok(found)
 }
 
+/// The build compared with up to 10 reference builds (PoB codes or build
+/// links) of the same main skill and ascendancy, each difference measured
+/// in the build.
+#[tauri::command]
+async fn transplant(
+    state: State<'_, AppState>,
+    references: Vec<String>,
+    league: Option<String>,
+) -> CommandResult<analysis::Transplant> {
+    let (pool, xml) = (pool(&state)?, build(&state)?);
+    let cache = state.data.root().join("market");
+    blocking(move || {
+        let mut refs = Vec::new();
+        for (i, r) in references
+            .iter()
+            .map(|r| r.trim())
+            .filter(|r| !r.is_empty())
+            .enumerate()
+        {
+            let source = if r.starts_with("http://") || r.starts_with("https://") {
+                r.to_owned()
+            } else {
+                format!("Build {}", i + 1)
+            };
+            let xml = pob::input::read_build(r)
+                .map_err(|e| analysis::Error::Analysis(format!("{source}: {e}")))?;
+            refs.push((source, xml));
+        }
+        let mut league = league.filter(|l| !l.trim().is_empty());
+        let prices = match market::Live::new(market::Exchange::new(), Some(cache))
+            .snapshot(league.as_deref())
+        {
+            Ok(s) => {
+                league.get_or_insert(s.league);
+                s.prices.into_iter().map(|(k, p)| (k, p.divines)).collect()
+            }
+            Err(_) => Default::default(),
+        };
+        let options = analysis::TransplantOptions { prices, league };
+        Ok(analysis::transplant(&pool, &xml, &refs, &options, &|_| {})?)
+    })
+    .await
+}
+
 /// The passive tree swap for the Build page, added to its fixes. Slow (about
 /// a minute), so the page asks for it after the rest.
 #[tauri::command]
@@ -1338,6 +1382,7 @@ fn main() {
             coach,
             fixes,
             tree_fix,
+            transplant,
             realistic,
             audit,
             journal_report,

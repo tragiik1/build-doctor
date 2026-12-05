@@ -18,9 +18,9 @@ use serde::Serialize;
 
 use crate::fixes::{
     CONDITION_CHECKED, Candidate, Change, Cost, CostTag, DamageMeasure, Fix, FixKind, MIN_SCORE,
-    Measured, PRISM, SCREEN_KEYS, Scale, UNCUT_SKILL, UNCUT_SPIRIT, UNCUT_SUPPORT, Working,
-    group_skill, mark_conditions, measure_one, place_key, rank, resists, screened_summary,
-    slot_name, warning_key, with_article,
+    MISSING_RESISTS, Measured, PRISM, SCREEN_KEYS, Scale, UNCUT_SKILL, UNCUT_SPIRIT, UNCUT_SUPPORT,
+    Working, group_skill, mark_conditions, measure_one, place_key, rank, resists, screened_summary,
+    slot_name, warning_key, weak_hit, with_article,
 };
 use crate::{BuildInfo, Error, Result, conditions, inspect};
 
@@ -119,6 +119,8 @@ struct Mine {
     gear: Vec<WornMods>,
     supports: BTreeMap<String, pob::SupportInfo>,
     warnings: Vec<String>,
+    /// An elemental resistance is below its cap.
+    missing_resist: bool,
 }
 
 /// A difference to measure: the change, what the page says, how many
@@ -199,6 +201,7 @@ pub fn transplant(
                     gear: e.gear_mods_at(level)?,
                     supports: e.support_info(&ids)?,
                     warnings: e.warnings()?,
+                    missing_resist: e.outputs(&MISSING_RESISTS)?.values().any(|v| *v > 0.0),
                     groups,
                 })
             },
@@ -214,25 +217,47 @@ pub fn transplant(
     // Read each reference and keep the ones with the same main skill and
     // ascendancy.
     progress("Reading the reference builds");
-    let mut refs: Vec<Read> = Vec::new();
+    // All read at once, one per engine; when one will not load, each is
+    // read alone to say which.
+    let xmls: Vec<String> = references.iter().map(|(_, x)| x.clone()).collect();
+    let read = |e: &pob::Engine| {
+        Ok((
+            e.identity()?,
+            e.build_parts()?,
+            e.gem_groups()?,
+            e.gear_mods()?,
+        ))
+    };
     let mut refused = Vec::new();
-    for (source, ref_xml) in references {
-        let r = match inspect(pool, ref_xml) {
-            Ok(r) => r,
-            Err(e) => {
-                refused.push(format!(
-                    "{source}: Path of Building could not load it ({e})."
-                ));
-                continue;
-            }
+    let loaded: Vec<Option<_>> = match pool.map_builds(&xmls, read) {
+        Ok(all) => all.into_iter().map(Some).collect(),
+        Err(_) => references
+            .iter()
+            .map(
+                |(source, xml)| match pool.map_builds(std::slice::from_ref(xml), read) {
+                    Ok(mut one) => one.pop(),
+                    Err(e) => {
+                        refused.push(format!(
+                            "{source}: Path of Building could not load it ({e})."
+                        ));
+                        None
+                    }
+                },
+            )
+            .collect(),
+    };
+    let mut refs: Vec<Read> = Vec::new();
+    for ((source, _), r) in references.iter().zip(loaded) {
+        let Some((id, parts, groups, gear)) = r else {
+            continue;
         };
-        let skill_ok = same(r.id.main_skill.as_deref(), build.main_skill.as_deref());
-        let asc_ok = same(r.id.ascendancy.as_deref(), build.ascendancy.as_deref());
+        let skill_ok = same(id.main_skill.as_deref(), build.main_skill.as_deref());
+        let asc_ok = same(id.ascendancy.as_deref(), build.ascendancy.as_deref());
         if !skill_ok || !asc_ok {
             let theirs = format!(
                 "{} with {}",
-                r.id.ascendancy.as_deref().unwrap_or("no ascendancy"),
-                r.id.main_skill.as_deref().unwrap_or("no main skill")
+                id.ascendancy.as_deref().unwrap_or("no ascendancy"),
+                id.main_skill.as_deref().unwrap_or("no main skill")
             );
             let yours = format!(
                 "{} with {}",
@@ -244,17 +269,11 @@ pub fn transplant(
             ));
             continue;
         }
-        let (parts, groups, gear) = pool
-            .map(&r.xml, Some(&r.stats), vec![()], |e, ()| {
-                Ok((e.build_parts()?, e.gem_groups()?, e.gear_mods()?))
-            })?
-            .pop()
-            .expect("one item in, one out");
         refs.push(Read {
             source: source.clone(),
-            ascendancy: r.id.ascendancy.clone(),
-            level: r.id.level,
-            main_skill: r.id.main_skill.clone(),
+            ascendancy: id.ascendancy,
+            level: id.level,
+            main_skill: id.main_skill,
             parts,
             groups,
             gear,
@@ -268,18 +287,9 @@ pub fn transplant(
     }
     let of = refs.len();
 
-    let defence_double = original
-        .stats
-        .player("FireResist")
-        .zip(original.stats.player("FireResistMax"))
-        .is_some_and(|(r, m)| r < m)
-        || ["Cold", "Lightning"].iter().any(|e| {
-            original
-                .stats
-                .player(&format!("{e}Resist"))
-                .zip(original.stats.player(&format!("{e}ResistMax")))
-                .is_some_and(|(r, m)| r < m)
-        });
+    // Defence counts double where the Build page counts it double: a
+    // resistance below its cap, or one damage type hitting far harder.
+    let defence_double = mine.missing_resist || weak_hit(&original.stats).is_some();
     let scale = Scale {
         damage: if before.combined_dps + before.minion_dps > 0.0 {
             DamageMeasure::Combined
@@ -457,12 +467,17 @@ pub fn transplant(
     unmeasured.retain(|u| said.insert(u.what.clone()));
 
     let score_rule = format!(
-        "Score = % change in {} + {}% change in the smaller of Total EHP and smallest max hit, measured in your build. Cheapest first: free, then gold, then currency, then trade.",
+        "Score = % change in {} + {}% change in the smaller of Total EHP and smallest max hit, measured in your build{}. A change that needs PoB's combat conditions ranks by its score without them, and goes last when that is under 2.",
         match scale.damage {
             DamageMeasure::Combined => "your main skill's DPS",
             DamageMeasure::Hit => "your main skill's hit DPS",
         },
         if defence_double { "2 × " } else { "" },
+        if defence_double {
+            " (defence counts double: the build has a clear defensive gap)"
+        } else {
+            ""
+        },
     );
     Ok(Transplant {
         build,

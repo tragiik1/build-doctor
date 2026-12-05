@@ -3,6 +3,94 @@
 Running log so any session can pick up where the last stopped.
 Newest first.
 
+## 2026-12-05: Compared with top players (M6 Transplant)
+
+**Asked:** compare the build with up to 10 reference builds of the same
+main skill and ascendancy, measure every difference in the player's own
+build, and show only what the player can use, with the level gap handled.
+First check whether poe.ninja's builds API may be used.
+
+- Rules check: poe.ninja's API docs (https://poe.ninja/docs/api) still say
+  the builds, character, Path of Building and auth endpoints are internal
+  and not for third-party use; only the economy endpoints are public.
+  poe.ninja answers automated fetches with 403, and its build search has
+  been behind Cloudflare since 2026-11-18. So nothing is fetched from
+  poe.ninja's builds: the player pastes the builds (PoB codes, which
+  poe.ninja's "Export to PoB" gives, or pobb.in or maxroll links).
+- Build page: a "Compared with top players" section under the fixes. A box
+  for up to 10 builds, one per line, and Compare. Results: usable now,
+  ranked like the fixes above (cost first, then score) with "Show the
+  working"; "Only one build has these" (with 3 or more builds), "Later, at
+  a higher level" (each with the level it needs) and "Popular, not
+  measured" (half or more of the builds have it and PoB gives it no value
+  in the player's build; listed, never ranked), each folded. Each upgrade
+  says how many of the builds have it.
+- Refused: a build with another main skill or ascendancy is not compared,
+  and the page says what it is and why; with none left the comparison
+  stops and says so.
+- Differences, each measured with PoB's full calculation in the player's
+  build, kept only at a score of 2 or more and only without a new PoB
+  warning or a capped resistance going below its cap:
+  - supports on the main skill the player lacks (a lower tier of one the
+    player has is skipped), each tried in every support socket, the best
+    one measured; costs as on the fixes (free when socketed in a
+    switched-off group, else the uncut gem with its exchange price);
+  - the main skill gem's level: up to what the character can use now, the
+    references' level under "later" when the level requirement is the
+    limit;
+  - passive nodes: the references' nodes the player lacks, each with its
+    path from the player's tree, refunding the player's cheapest nodes for
+    the same points (nodes most of the builds keep are never refunded), so
+    nothing needs more points than the character has;
+  - ascendancy notables, one for one;
+  - gear mods: groups the references roll in that slot (rings counted as
+    one), added in a free affix slot or in place of the item's cheapest
+    mod of that kind (never movement speed, nor a mod most builds share),
+    and tiers of a mod the item has where a reference has a higher tier.
+    The tier offered is the best one the character's level can wear (PoB's
+    rule: an item needs 80% of its highest mod's level), not the
+    reference's; the top tier goes under "later" with the level it needs.
+    Trade links ask for that tier's lowest roll and an item level
+    requirement no higher than the character's (or the level shown under
+    "later");
+  - uniques the references wear, at the middle of each roll range from
+    PoB's data, in each slot of that kind; under "later" when their level
+    requirement is above the character's. Trade link by name.
+- Defence weighting is the fixes' (double with a resistance under the cap
+  or a weak max hit), shared code now.
+- README: the Build row mentions the comparison.
+- Speed: a new pool call loads different builds on different engines, so
+  10 references are read at once (10 builds: 52 s before, 21 s after; one
+  build: about 13-26 s).
+- CLI: `mirrorbound-cli transplant <build> <reference>...` (up to 10,
+  `--league`, `--offline`, `--json`).
+- Proof (`crates/analysis/tests/transplant.rs`): from the Oracle
+  character, a weaker copy with its best support swapped for a weak one, a
+  notable refunded for a dead path of the same points and its most
+  valuable gear mod put down to the best tier a level 30 character could
+  wear; compared with the original, each of the three is in the top
+  three. The same copy at level 30 and 55: nothing in "usable now" or
+  "only one build" needs more than the character's level, and everything
+  under "later" needs more. A build of another ascendancy and skill is
+  refused alone and next to a valid one.
+- Fixed on the way: a mod tier was offered as an upgrade when the
+  reference had the same tier; a passive swap was measured on its end node
+  only (longer paths would have failed the same-points check).
+
+**Checked:** workspace tests; PoB-backed tests (pob 42, fixes 2,
+transplant 3) all pass; clippy and rustfmt clean; the Build page section
+rendered in Playwright with a recorded result (no console errors, no
+horizontal overflow at the window's minimum width); two real Arc
+Gemling builds (MEY40 against _hu1) give five usable upgrades.
+**Not checked:** a real set of top-player builds (none of the fixtures
+share skill and ascendancy beyond one pair, and fetching them would mean
+poe.ninja); the trade site's level filter (`req_filters.lvl.max`) is
+taken from the site's query format, not tried live; whether PoE2 support
+gems carry a character level requirement (PoB reports 0 for the ones
+seen, so none went to "later"); ascendancy and unique differences have no
+planted test (the fixtures had none to compare); the app was not run
+under Tauri, only the page in Playwright with recorded replies.
+
 ## 2026-12-04: Build page rework, M5 and M6: the page and the proof
 
 **Asked:** the Build page answers "what should I change, in what order, and

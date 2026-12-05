@@ -25,6 +25,7 @@ const state = {
   diagnosis: null,       // { status: "running" | "done" | "error", result, error }
   itemText: "",
   itemCheck: null,
+  transplant: { draft: "", status: null, result: null, error: null, count: 0 },  // Compared with top players
   gear: null,            // { slots, values: { [slot]: SlotValues }, selected, link, copied }
   trade: loadTrade(),    // { league, goal, maxPrice, currency, anyBase }
   loadSeq: 0,            // which load a running diagnosis belongs to
@@ -326,6 +327,7 @@ async function runDiagnosis() {
   state.diagnosis = { status: "running" };
   state.brief = { status: "running" };
   state.fixes = { status: "running" };
+  state.transplant = { ...state.transplant, status: null, result: null, error: null };
   // The Build page's fixes first: it is the page a build opens on.
   try {
     const result = await invoke("fixes", { league: state.trade.league.trim() || null });
@@ -1116,6 +1118,8 @@ function workingTable(f, label) {
 function renderFix(f, i, r) {
   const facts = [
     ["Where", esc(f.place)],
+    f.count != null ? ["Builds with it", `${f.count} of ${r.references.length}`] : null,
+    f.needsLevel ? ["Needs", `Level ${f.needsLevel}`] : null,
     f.resolves ? ["Fixes", esc(f.resolves)] : null,
     ["You get", gainText(f, r.damageLabel)],
     ["Costs", costText(f.cost)],
@@ -1186,7 +1190,70 @@ function renderBrief() {
       </div>
       <button class="btn small" data-action="copy-search">${state.searchCopied ? "Copied" : "Copy"}</button>
     </div>` : "";
-  return head + renderChanges() + guide + problem + list + rule + unfixed + search;
+  return head + renderChanges() + guide + problem + list + rule + unfixed + renderTransplant() + search;
+}
+
+const TRANSPLANT_MAX = 10;
+
+// Compared with top players: builds the player pastes, each difference
+// measured in the player's build.
+function renderTransplant() {
+  const t = state.transplant;
+  const running = t.status === "running";
+  const form = `<div class="panel"><div class="panel-body transplant-form">
+      <label class="faint" for="transplant-paste">Up to ${TRANSPLANT_MAX} builds with your main skill and ascendancy, one per line: Path of Building codes (poe.ninja's Export to PoB gives one), or pobb.in or maxroll links.</label>
+      <textarea class="paste transplant-paste" id="transplant-paste" spellcheck="false" ${running ? "disabled" : ""}>${esc(t.draft)}</textarea>
+      <div class="step-actions"><button class="btn small" data-action="transplant" ${running ? 'aria-disabled="true"' : ""}>Compare</button></div>
+    </div></div>`;
+  let meta = "";
+  let body = "";
+  if (running) {
+    body = loader(`Comparing with ${t.count} build${t.count === 1 ? "" : "s"}`, "Path of Building measures each difference on a copy of your build. About a minute.", "transplant");
+  } else if (t.status === "error") {
+    body = `<div class="error">${esc(t.error)}</div>`;
+  } else if (t.status === "done") {
+    const r = t.result;
+    const of = r.references.length;
+    const levels = r.references.map((x) => x.level).filter((x) => x != null);
+    meta = `<span class="meta">${of} build${of === 1 ? "" : "s"} compared${levels.length ? `, at level ${Math.min(...levels)}${Math.max(...levels) > Math.min(...levels) ? `–${Math.max(...levels)}` : ""}` : ""}</span>`;
+    const list = (items) => `<ol class="panel plan-steps">${items.map((u, i) => renderFix(u, i, r)).join("")}</ol>`;
+    const refused = r.refused.map((line) => `<p class="note wrap">${esc(line)}</p>`).join("");
+    const now = r.now.length ? list(r.now)
+      : `<div class="panel"><div class="panel-body"><p class="muted" style="margin:0">No difference Path of Building measured gives a score of 2 or more in your build at your level.</p></div></div>`;
+    const oneOff = r.oneOff.length ? `<details class="more-fixes"><summary>Only one build has these · ${r.oneOff.length}</summary>${list(r.oneOff)}</details>` : "";
+    const later = r.later.length ? `<details class="more-fixes"><summary>Later, at a higher level · ${r.later.length}</summary>${list(r.later)}</details>` : "";
+    const unmeasured = r.unmeasured.length ? `<details class="more-fixes"><summary>Popular, not measured · ${r.unmeasured.length}</summary>
+        <div class="panel"><div class="panel-body">
+          <p class="faint" style="margin:0 0 8px">Most of these builds have them, but Path of Building gives them no value in your build, so they are not ranked.</p>
+          <ul class="lines counted">${r.unmeasured.map((u) => `<li><span>${esc(u.what)}</span><span class="faint">${u.count} of ${of}</span></li>`).join("")}</ul>
+        </div></div></details>` : "";
+    const rule = `<p class="faint score-rule">${esc(r.scoreRule)} Cheapest first: free, then gold, then currency, then trade. ${r.screened} changes screened, ${r.confirmed} measured in full.</p>`;
+    body = refused + now + oneOff + later + unmeasured + rule;
+  }
+  return `<div class="section-head"><h2>Compared with top players</h2>${meta}</div>` + form + body;
+}
+
+async function runTransplant() {
+  const t = state.transplant;
+  const references = t.draft.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+  if (!references.length || t.status === "running") return;
+  if (references.length > TRANSPLANT_MAX) {
+    state.transplant = { ...t, status: "error", error: `At most ${TRANSPLANT_MAX} builds; ${references.length} lines were pasted.` };
+    render();
+    return;
+  }
+  const seq = state.loadSeq;
+  state.transplant = { ...t, status: "running", count: references.length, result: null, error: null };
+  render();
+  try {
+    const result = await invoke("transplant", { references, league: state.trade.league.trim() || null });
+    if (seq !== state.loadSeq) return;
+    state.transplant = { ...state.transplant, status: "done", result };
+  } catch (err) {
+    if (seq !== state.loadSeq) return;
+    state.transplant = { ...state.transplant, status: "error", error: String(err) };
+  }
+  render();
 }
 
 // After a reload: every shown number that changed since the version before.
@@ -2706,6 +2773,7 @@ document.addEventListener("click", async (event) => {
     case "remove-key": return removeKey();
     case "realistic": return runRealistic();
     case "check-item": return checkItem();
+    case "transplant": return runTransplant();
     case "p-start": return profitStart();
     case "route-start": return routeCall("route_start", { id: target.dataset.id });
     case "route-stop": return routeCall("route_stop");
@@ -2747,6 +2815,7 @@ document.addEventListener("click", async (event) => {
 document.addEventListener("input", (event) => {
   const id = event.target.id;
   if (id === "item-paste") state.itemText = event.target.value;
+  if (id === "transplant-paste") { state.transplant.draft = event.target.value; return; }
   const PROFIT_FIELDS = { "p-strategy": "strategy", "p-div": "div", "p-ex": "ex", "p-end-div": "endDiv", "p-end-ex": "endEx", "p-what": "what", "p-spent": "spent", "p-got": "got", "p-log": "logPath" };
   if (PROFIT_FIELDS[id]) { state.profit[PROFIT_FIELDS[id]] = event.target.value; if (/div|ex/i.test(id)) render(); return; }
   if (id === "route-draft") { state.campaign.draft = event.target.value; return; }

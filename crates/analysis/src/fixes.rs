@@ -459,20 +459,7 @@ pub fn fixes(
             (missing > 0.0).then(|| (*e, out(&format!("{e}Resist")), missing))
         })
         .collect();
-    let mut hits: Vec<(&str, f64)> = HIT_TYPES
-        .iter()
-        .filter_map(|t| {
-            original
-                .stats
-                .player(&format!("{t}MaximumHitTaken"))
-                .map(|v| (*t, v))
-        })
-        .collect();
-    hits.sort_by(|a, b| a.1.total_cmp(&b.1));
-    let weak_hit = match hits.as_slice() {
-        [low, next, ..] if low.1 < WEAK_HIT * next.1 => Some((*low, *next)),
-        _ => None,
-    };
+    let weak_hit = weak_hit(&original.stats);
     let short: Vec<(&str, &str, f64)> = ATTRIBUTES
         .iter()
         .filter_map(|(k, name)| {
@@ -980,6 +967,30 @@ pub(crate) fn place_key(f: &Fix) -> String {
         _ => format!("{} {}", f.place, f.lose.as_deref().unwrap_or(&f.action)),
     }
 }
+
+/// The weakest max hit and the next lowest, when the weakest is far below.
+pub(crate) fn weak_hit(stats: &pob::StatSheet) -> Option<WeakHit<'static>> {
+    let mut hits: Vec<(&str, f64)> = HIT_TYPES
+        .iter()
+        .filter_map(|t| {
+            stats
+                .player(&format!("{t}MaximumHitTaken"))
+                .map(|v| (*t, v))
+        })
+        .collect();
+    hits.sort_by(|a, b| a.1.total_cmp(&b.1));
+    match hits.as_slice() {
+        [low, next, ..] if low.1 < WEAK_HIT * next.1 => Some((*low, *next)),
+        _ => None,
+    }
+}
+
+/// The keys PoB reports elemental resistance below the cap with.
+pub(crate) const MISSING_RESISTS: [&str; 3] = [
+    "MissingFireResist",
+    "MissingColdResist",
+    "MissingLightningResist",
+];
 
 /// The weakest max hit and the next lowest: (damage type, value) each.
 type WeakHit<'a> = ((&'a str, f64), (&'a str, f64));
